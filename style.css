@@ -62,3 +62,12 @@ body[data-color="Black"] main{
 }
 body[data-color="Black"] nav{background:linear-gradient(#242427,#323235);color:#eee;box-shadow:0 -1px 2px #111,0 1px 1px #ffffff33}
 body[data-color="Black"] #select{background:linear-gradient(#303034,#626266);box-shadow:inset 0 1px 4px #111}
+
+html{--status-tint:#e7e7e7;--finish:linear-gradient(#e7e7e7,#efefef 48%,#c6c6c6)}
+html[data-color="Pink"]{--status-tint:#ef94b9;--finish:linear-gradient(110deg,#ffc1df,#d76d9a 26%,#b74f7a 66%,#f792bd)}
+html[data-color="Black"]{--status-tint:#646367;--finish:linear-gradient(155deg,#77767a,#57575b 42%,#19191c)}
+html{background-color:var(--status-tint)}
+@media(max-width:600px) and (orientation:portrait){
+  html{background-image:var(--finish);background-size:100% 100dvh}
+  body,body[data-color] main{background:transparent}
+}

@@ -111,6 +111,9 @@ async function list(playlist,restore=false){
 }
 function setColor(color){
   document.body.dataset.color=color
+  document.documentElement.dataset.color=color
+  const tint=getComputedStyle(document.documentElement).getPropertyValue('--status-tint').trim()
+  document.querySelector('meta[name="theme-color"]').content=tint
   try{localStorage.setItem('ipod.color',color)}catch{}
 }
 try{setColor(localStorage.getItem('ipod.color')||'Silver')}catch{}
