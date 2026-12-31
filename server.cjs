@@ -6,7 +6,7 @@ const music = path.join(root, 'music')
 const cache = new Map()
 const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css',
   '.json':'application/json', '.png':'image/png', '.jpg':'image/jpeg', '.mp3':'audio/mpeg',
-  '.flac':'audio/flac' }
+  '.m4a':'audio/mp4', '.flac':'audio/flac' }
 
 function metadata(file) {
   const stat = fs.statSync(file)
@@ -110,7 +110,7 @@ function library() {
     for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
       const file = path.join(dir,entry.name)
       if (entry.isDirectory()) walk(file)
-      else if (entry.isFile() && /\.(mp3|flac)$/i.test(entry.name)) {
+      else if (entry.isFile() && /\.(mp3|flac|m4a)$/i.test(entry.name)) {
         const relative = path.relative(music,file).split(path.sep).join('/')
         let tags = {}
         try { tags = metadata(file) } catch {}
