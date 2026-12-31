@@ -10,7 +10,6 @@ function playerAdapter(source) {
   }
   return source
 }
-
 class LocalAdapter {
   name = 'Local Files'
   audio = new Audio()
@@ -70,7 +69,6 @@ class LocalAdapter {
     for(const callback of this.listeners)
       callback({type,track:this.track,time:this.time,duration:this.track.duration,playing:this.playing})
   }
-
   clean(value){
     return (value || '').replace(/\[[^\]]*\]/g,'').trim()
   }
@@ -252,7 +250,6 @@ class LocalAdapter {
   setVolume(value){this.audio.volume=Math.max(0,Math.min(1,value))}
 }
 
-
 const player=playerAdapter(new LocalAdapter())
 const $=selector=>document.querySelector(selector)
 const view=$('#view')
@@ -263,7 +260,6 @@ let page='home', index=0, volume=1, seekMode=false
 try { volume=Number(localStorage.getItem("orbit.volume") ?? 1) } catch {}
 const stack=[]
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
-
 function message(text){
   const box=$('output')
   box.hidden=false
@@ -285,6 +281,13 @@ function render(){
   view.classList.remove('split')
   view.replaceChildren()
   view.scrollTop=0
+  view.classList.toggle('flow',page==='Cover Flow')
+  view.classList.toggle('flipped',stack.at(-1)?.page==='Cover Flow')
+  if(page==='Cover Flow'){
+    $('#heading').textContent=page
+    drawFlow()
+    return
+  }
   $('#heading').textContent=page==='home'?'Ipod':page
   if(page==='now'){
     $('#heading').textContent='Now Playing'
@@ -310,7 +313,6 @@ function render(){
   view.classList.toggle('split',page==='home')
   index=Math.max(0,Math.min(index,rows.length-1))
   if(!rows.length) view.textContent=page==='Favorites'?'Hold the center button on a song for options.':'No songs. Select Add Files.'
-
   rows.forEach(([label,action],i)=>{
     const button=document.createElement('button')
     const title=document.createElement('b')
@@ -334,16 +336,25 @@ function render(){
   highlight()
 }
 function highlight(){
+  if(page==='Cover Flow') return positionFlow()
   Array.from(view.children).forEach((button,i)=>button.classList.toggle('active',index===i))
   view.children[index]?.scrollIntoView({block:'nearest'})
 }
 function openPage(name,items=[]){
   stack.push({page,index,rows})
-  view.animate?.([{transform:'translateX(70%)'},{transform:'translateX(0)'}],240)
+  if(page!=='Cover Flow' && name!=='now') view.animate?.([{transform:'translateX(70%)'},{transform:'translateX(0)'}],240)
+  const flip=page==='Cover Flow'
   page=name
   rows=items
   index=name==='Volume'?10-Math.round(volume*10):0
   render()
+  if(flip) view.animate([{transform:'perspective(600px) rotateY(90deg) scale(.64)'},{transform:'perspective(600px) rotateY(0) scale(1)'}],{duration:230,easing:'ease-out'})
+  if(name==='now') animateSong(1)
+}
+function animateSong(direction){
+  const art=view.querySelector('article img')
+  art?.animate([{transform:'perspective(500px) translateX('+(direction*75)+'%) rotateY('+(direction*64)+'deg)',opacity:.3},{transform:'translateX(0)',opacity:1}],{duration:310,easing:'ease-out'})
+  view.querySelector('aside')?.animate([{opacity:0},{opacity:1}],300)
 }
 function back(){
   if(!stack.length) return
@@ -355,7 +366,6 @@ function back(){
   if(previous.playlist) list(previous.playlist,true)
   else render()
 }
-
 async function playPlaylist(playlist){
   const tracks=await player.getTracks(playlist.id)
   if(!tracks.length){message('No tracks');return}
@@ -379,11 +389,60 @@ async function list(playlist,restore=false){
   if(restore){rows=items;render()}
   else openPage(playlist.title,items)
 }
+
+function showFlow(){
+  const albums=playlists.flatMap(p=>(p.albums||[]).map(album=>({...album,artist:p.title})))
+  if(!albums.length) return message('No albums')
+  const cards=albums.map(album=>{
+    const tracks=player.getTracks(album.id)
+    const art=tracks.find(t=>t.cover && t.cover!=='idle.png')?.cover||'idle.png'
+    const reveal=async()=>{
+      const card=view.querySelector('.rail')?.children[index]
+      if(!card)return
+      const turn=card.animate([{transform:'rotateY(0)'},{transform:'rotateY(-90deg)'}],{duration:180,easing:'ease-in',fill:'forwards'})
+      await turn.finished
+      if(page==='Cover Flow' && rows[index]?.[0]===album.title && card.isConnected) await list(album)
+      turn.cancel()
+    }
+    return [album.title,reveal,()=>playPlaylist(album),null,false,{art,artist:album.artist}]
+  })
+  openPage('Cover Flow',cards)
+}
+function drawFlow(){
+  const rail=document.createElement('div')
+  rail.className='rail'
+  for(const row of rows){
+    const image=new Image()
+    image.src=row[5].art
+    rail.append(image)
+  }
+  view.append(rail,document.createElement('label'))
+  positionFlow()
+}
+function positionFlow(){
+  const rail=view.firstElementChild
+  Array.from(rail.children).forEach((card,i)=>{
+    const delta=i-index
+    const side=Math.sign(delta)
+    card.style.zIndex=1000-Math.abs(delta)
+    card.style.transform='translateX('+ (side*72+delta*22)+'%) rotateY('+(-side*56)+'deg) scale('+(delta ? .86 : 1)+')'
+  })
+  view.lastElementChild.textContent=rows[index][0]+'\n'+rows[index][5].artist
+}
+function toggleShade(){
+  const enabled=document.documentElement.classList.toggle('shade')
+  try{localStorage.setItem('ipod.shade',String(enabled))}catch{}
+  setColor(document.body.dataset.color||'Silver')
+  rows[index][0]='Top Shade · '+(enabled?'On':'Off')
+  render()
+}
+try{document.documentElement.classList.toggle('shade',localStorage.getItem('ipod.shade')==='true')}catch{}
+
 function setColor(color){
   document.body.dataset.color=color
   document.documentElement.dataset.color=color
   const tint=getComputedStyle(document.documentElement).getPropertyValue('--status-tint').trim()
-  document.querySelector('meta[name="theme-color"]').content=tint
+  document.querySelector('meta[name="theme-color"]').content=document.documentElement.classList.contains('shade')?'#373737':tint
   try{localStorage.setItem('ipod.color',color)}catch{}
 }
 try{setColor(localStorage.getItem('ipod.color')||'Silver')}catch{}
@@ -392,12 +451,14 @@ function home(){
   page='home'
   index=0
   rows=[['Music',()=>openPage('Music',playlists.filter(p=>p.id.startsWith('artist:')).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]))],
+    ['Cover Flow',showFlow],
     ['Now Playing',()=>openPage('now'),()=>player.togglePlay()],
     ...playlists.filter(p=>['fav','all'].includes(p.id)).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]),
     ...(player.importFiles?[['Add Files',()=>player.importFiles()]]:[]),
     ['Settings',()=>openPage('Settings',[
       ['Source · '+player.name,()=>player.importFiles ? player.importFiles() : message(player.name)],
       ['Player Color',()=>openPage('Player Color',['Silver','Pink','Black'].map(color=>[color,()=>{setColor(color);back()}]))],
+      ['Top Shade · '+(document.documentElement.classList.contains('shade')?'On':'Off'),toggleShade],
       ['Volume',()=>openPage('Volume',volumeRows())]
     ])]]
   render()
@@ -447,8 +508,10 @@ async function trackOptions(track){
     ['Cancel',back]
   ])
 }
+wheel.onselectstart=wheel.oncontextmenu=wheel.ondragstart=e=>e.preventDefault()
 wheel.onpointerdown=e=>{
   if(!e.isPrimary) return
+
   clearTimeout(holdTimer)
   const track=page==='now'?state.track:rows[index]?.[3]
   if(e.target.closest('#select') && track && track.id!=='empty'){
@@ -501,12 +564,11 @@ function skipSong(direction){
 const controls={menu:back,prev:()=>skipSong(-1),next:()=>skipSong(1),toggle:playHighlighted,select}
 $('#select').oncontextmenu=e=>{
   e.preventDefault()
-
 }
 for(const [id,action] of Object.entries(controls)) $('#'+id).onclick=action
-
 function updateArt(){
   const art=state?.playing ? state.track.cover : 'idle.png'
+  view.classList.toggle('artwork',!!art && art!=='idle.png')
   view.style.setProperty('--art','url("'+encodeURI(art||'idle.png')+'")')
 }
 player.onStateChange(event=>{
@@ -525,7 +587,7 @@ player.onStateChange(event=>{
   if(event.type==='error') message('Playback failed')
   if(event.type==='trackChanged' && page==='now'){
     render()
-    $('article')?.animate?.([{transform:'translateX('+slideDirection*80+'%)',opacity:0},{transform:'translateX(0)',opacity:1}],260)
+    animateSong(slideDirection)
     slideDirection=1
   }
   progress()
@@ -551,6 +613,5 @@ if(media){
   }
 }
 if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js')
-
 
 })().catch(error=>{console.error(error);document.querySelector("#view").textContent="Library unavailable"})

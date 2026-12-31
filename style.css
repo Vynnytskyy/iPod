@@ -37,7 +37,6 @@ main{width:min(100%,190dvh);height:100%;grid-template-columns:52% 48%;grid-templ
 section,nav{font-size:2.5cqw}nav{width:min(90%,80dvh)}
 }
 body{grid-template:100% / 100%}main{padding:min(6vw,26px) min(5vw,21px) 0}#view:empty{padding:4%}
-
 body{background:#dedede}
 @media(max-width:600px) and (orientation:portrait){
 body{padding:0}
@@ -48,9 +47,7 @@ section{border-color:#303033;border-radius:10px;font-size:4.25cqw}
 .split{background:linear-gradient(90deg,white 50%,transparent 50%),var(--art) right center/50% auto no-repeat}
 #view.split button{width:50%;padding:0 2%;font-size:90%}
 .split b{white-space:normal}
-
 main section,main section * {pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none}
-
 body[data-color="Pink"] main{
   background:linear-gradient(110deg,#ffc1df,#d76d9a 26%,#b74f7a 66%,#f792bd);
   box-shadow:inset 0 3px 9px #ffdbef,inset 0 -10px 20px #5d173c88,0 15px 35px #0002
@@ -62,7 +59,6 @@ body[data-color="Black"] main{
 }
 body[data-color="Black"] nav{background:linear-gradient(#242427,#323235);color:#eee;box-shadow:0 -1px 2px #111,0 1px 1px #ffffff33}
 body[data-color="Black"] #select{background:linear-gradient(#303034,#626266);box-shadow:inset 0 1px 4px #111}
-
 html{--status-tint:#e7e7e7;--finish:linear-gradient(#e7e7e7,#efefef 48%,#c6c6c6)}
 html[data-color="Pink"]{--status-tint:#ef94b9;--finish:linear-gradient(110deg,#ffc1df,#d76d9a 26%,#b74f7a 66%,#f792bd)}
 html[data-color="Black"]{--status-tint:#646367;--finish:linear-gradient(155deg,#77767a,#57575b 42%,#19191c)}
@@ -71,9 +67,7 @@ html{background-color:var(--status-tint)}
   html{background-image:var(--finish);background-size:100% 100dvh}
   body,body[data-color] main{background:transparent}
 }
-
 #view button.album b::before{content:"";display:inline-block;width:1em;height:.68em;margin-right:.45em;border-radius:2px;background:currentColor;box-shadow:-.2em -.23em 0 -.15em currentColor;opacity:.8}
-
 #view button.song{padding-left:0;justify-content:flex-start;gap:2.5%;font-size:88%}
 #view button.song img{height:100%;width:auto;aspect-ratio:1;object-fit:cover;box-shadow:none;flex:none}
 #view button.song b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -82,3 +76,17 @@ html{background-color:var(--status-tint)}
 #bar{appearance:none;-webkit-appearance:none;height:1em;border-radius:0;background:linear-gradient(#fff7,transparent 65%,#0001),linear-gradient(to right,#0795ef var(--played,0%),#e2e4e9 0);box-shadow:inset 0 1px 2px #0003}
 #bar::-webkit-slider-thumb{-webkit-appearance:none;width:0;height:0}
 #bar::-moz-range-thumb{width:0;height:0;border:0}
+
+nav,nav *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+nav svg,nav path{pointer-events:none}
+main{position:relative}
+.shade main::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(#000b,transparent 10%)}
+#view.split button{height:14.2857%}
+.split.artwork{background:white;position:relative}
+.split.artwork::before{content:'';position:absolute;inset:0 0 0 50%;background:var(--art) right center/cover no-repeat;box-shadow:inset 8px 0 10px -9px #0008;animation:artIn .4s ease}
+@keyframes artIn{from{opacity:.25}}
+#view.flow{overflow:hidden;text-align:center;background:linear-gradient(#eee,white)}
+.rail{height:75%;display:grid;place-items:center;perspective:550px;position:relative}
+.rail img{position:absolute;width:39%;aspect-ratio:1;object-fit:cover;max-height:94%;transition:transform .32s ease;box-shadow:0 4px 8px #0003}
+.flow label{white-space:pre-line;font-size:83%}
+#view.flipped{margin:1% 7%;background:white;box-shadow:0 4px 16px #0004}
