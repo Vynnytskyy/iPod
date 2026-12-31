@@ -156,7 +156,7 @@ const view=$('#view')
 const wheel=$('nav')
 const media=navigator.mediaSession
 let state, playlists, favorites, rows, gesture, timeout
-let page='home', index=0, volume=1
+let page='home', index=0, volume=1, seekMode=false
 try { volume=Number(localStorage.getItem("orbit.volume") ?? 1) } catch {}
 const stack=[]
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
@@ -237,6 +237,12 @@ function back(){
   else render()
 }
 
+async function playPlaylist(playlist){
+  const tracks=await player.getTracks(playlist.id)
+  if(!tracks.length){message('Немає треків');return}
+  await list(playlist)
+  await rows[0][1]()
+}
 async function list(playlist,restore=false){
   const tracks=await player.getTracks(playlist.id)
   const items=tracks.map(track=>[track.title,async()=>{
@@ -245,6 +251,7 @@ async function list(playlist,restore=false){
     stack.at(-1).playlist=playlist
     await player.play()
   }])
+  items.forEach(item=>item.push(item[1]))
   if(restore){rows=items;render()}
   else openPage(playlist.title,items)
 }
@@ -252,9 +259,9 @@ function home(){
   stack.length=0
   page='home'
   index=0
-  rows=[['Музика',()=>openPage('Музика',playlists.map(p=>[p.title,()=>list(p)]))],
-    ['Зараз грає',()=>openPage('now')],
-    ...playlists.filter(p=>['fav','all'].includes(p.id)).map(p=>[p.title,()=>list(p)]),
+  rows=[['Музика',()=>openPage('Музика',playlists.map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]))],
+    ['Зараз грає',()=>openPage('now'),()=>player.togglePlay()],
+    ...playlists.filter(p=>['fav','all'].includes(p.id)).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]),
     ...(player.importFiles?[['Додати файли',()=>player.importFiles()]]:[]),
     ['Налаштування',()=>openPage('Налаштування',[
       ['Джерело · '+player.name,()=>player.importFiles ? player.importFiles() : message(player.name)],
@@ -273,17 +280,27 @@ function volumeRows(){
 }
 function rotate(step){
   if(page==='now'){
-    player.seek(state.time+step*5)
+    if(seekMode) player.seek(state.time+step*5)
+    else {
+      volume=Math.max(0,Math.min(1,Math.round((volume+step/10)*10)/10))
+      player.setVolume(volume)
+      try { localStorage.setItem("orbit.volume",String(volume)) } catch {}
+      message('Гучність '+Math.round(volume*100)+'%')
+    }
   }else if(rows.length){
     index=(index+step+rows.length)%rows.length
     highlight()
   }
 }
 function select(){
-  if(page==='now') $('#star')?.click()
+  if(page==='now'){
+    seekMode=!seekMode
+    message(seekMode?'Перемотування':'Гучність')
+  }
   else rows[index]?.[1]()
 }
 wheel.onpointerdown=e=>{
+  if(!e.isPrimary) return
   gesture={button:e.target.closest('button'),angle:angle(e),sum:0,moved:false}
 }
 function angle(e){
@@ -305,10 +322,24 @@ wheel.onpointermove=e=>{
 }
 wheel.onpointercancel=()=>gesture=null
 wheel.onpointerup=()=>{
-  if(gesture?.moved) gesture=null
+  if(gesture?.moved){
+    wheel.addEventListener('click',event=>{
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    },{capture:true,once:true})
+  }
   gesture=null
 }
-const controls={menu:back,prev:()=>player.prev(),next:()=>player.next(),toggle:()=>player.togglePlay(),select}
+async function playHighlighted(){
+  if(page==='now' || !rows?.length || !rows[index]) return player.togglePlay()
+  if(rows[index][2]) return rows[index][2]()
+  return player.togglePlay()
+}
+const controls={menu:back,prev:()=>player.prev(),next:()=>player.next(),toggle:playHighlighted,select}
+$('#select').oncontextmenu=e=>{
+  e.preventDefault()
+  if(page==='now') $('#star')?.click()
+}
 for(const [id,action] of Object.entries(controls)) $('#'+id).onclick=action
 
 function updateArt(){
