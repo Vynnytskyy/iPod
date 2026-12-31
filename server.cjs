@@ -17,6 +17,8 @@ function metadata(file) {
   try { fs.readSync(fd, data, 0, data.length, 0) } finally { fs.closeSync(fd) }
   const tags = {}
   function picture(bytes, mime) {
+    if (bytes[0]===255 && bytes[1]===216 && bytes[2]===255) mime='image/jpeg'
+    if (bytes.toString('ascii',1,4)==='PNG') mime='image/png'
     if (bytes.length && /^image\/(jpeg|png|webp)$/i.test(mime))
       tags.cover = 'data:' + mime + ';base64,' + bytes.toString('base64')
   }

@@ -24,6 +24,7 @@ function progress(){
   const {time,duration}=state
   $('#bar').max=duration||1
   $('#bar').value=time
+  $('#bar').style.setProperty('--played',100*time/(duration||1)+'%')
   $('#elapsed').textContent=clock(time)
   $('#left').textContent='−'+clock(Math.max(0,duration-time))
 }
@@ -63,6 +64,17 @@ function render(){
     const title=document.createElement('b')
     if(rows[i][4]) button.classList.add('album')
     title.textContent=label
+    const song=rows[i][3]
+    if(song){
+      const thumb=document.createElement('img')
+      thumb.alt=''
+      thumb.src=song.cover||'idle.png'
+      const artist=document.createElement('small')
+      artist.textContent=song.artist
+      title.append(artist)
+      button.classList.add('song')
+      button.append(thumb)
+    }
     button.append(title)
     button.onclick=()=>{index=i;action()}
     view.append(button)
@@ -75,6 +87,7 @@ function highlight(){
 }
 function openPage(name,items=[]){
   stack.push({page,index,rows})
+  view.animate?.([{transform:'translateX(70%)'},{transform:'translateX(0)'}],240)
   page=name
   rows=items
   index=name==='Volume'?10-Math.round(volume*10):0
@@ -82,6 +95,7 @@ function openPage(name,items=[]){
 }
 function back(){
   if(!stack.length) return
+  view.animate?.([{transform:'translateX(-70%)'},{transform:'translateX(0)'}],240)
   const previous=stack.pop()
   page=previous.page
   rows=previous.rows
@@ -109,7 +123,7 @@ async function list(playlist,restore=false){
     await player.play()
   }])
   songs.forEach((item,i)=>item.push(item[1],singles[i]))
-  const items=[...albums,...songs].sort((a,b)=>a[0].localeCompare(b[0],'en',{numeric:true,sensitivity:'base'}))
+  const items=[...albums,...songs]
   if(restore){rows=items;render()}
   else openPage(playlist.title,items)
 }
@@ -227,7 +241,12 @@ async function playHighlighted(){
   if(rows[index][2]) return rows[index][2]()
   return player.togglePlay()
 }
-const controls={menu:back,prev:()=>player.prev(),next:()=>player.next(),toggle:playHighlighted,select}
+let slideDirection=1
+function skipSong(direction){
+  slideDirection=direction
+  return direction<0 ? player.prev() : player.next()
+}
+const controls={menu:back,prev:()=>skipSong(-1),next:()=>skipSong(1),toggle:playHighlighted,select}
 $('#select').oncontextmenu=e=>{
   e.preventDefault()
 
@@ -252,7 +271,11 @@ player.onStateChange(event=>{
     return
   }
   if(event.type==='error') message('Playback failed')
-  if(event.type==='trackChanged' && page==='now') render()
+  if(event.type==='trackChanged' && page==='now'){
+    render()
+    $('article')?.animate?.([{transform:'translateX('+slideDirection*80+'%)',opacity:0},{transform:'translateX(0)',opacity:1}],260)
+    slideDirection=1
+  }
   progress()
   if(media && player.mediaSession){
     if(event.type==='trackChanged'){

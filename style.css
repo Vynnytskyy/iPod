@@ -73,3 +73,12 @@ html{background-color:var(--status-tint)}
 }
 
 #view button.album b::before{content:"";display:inline-block;width:1em;height:.68em;margin-right:.45em;border-radius:2px;background:currentColor;box-shadow:-.2em -.23em 0 -.15em currentColor;opacity:.8}
+
+#view button.song{padding-left:0;justify-content:flex-start;gap:2.5%;font-size:88%}
+#view button.song img{height:100%;width:auto;aspect-ratio:1;object-fit:cover;box-shadow:none;flex:none}
+#view button.song b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.song small{display:block;font-weight:400;opacity:.8}
+#view button.song:after{display:none}
+#bar{appearance:none;-webkit-appearance:none;height:1em;border-radius:0;background:linear-gradient(#fff7,transparent 65%,#0001),linear-gradient(to right,#0795ef var(--played,0%),#e2e4e9 0);box-shadow:inset 0 1px 2px #0003}
+#bar::-webkit-slider-thumb{-webkit-appearance:none;width:0;height:0}
+#bar::-moz-range-thumb{width:0;height:0;border:0}
