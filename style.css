@@ -48,3 +48,5 @@ section{border-color:#303033;border-radius:10px;font-size:4.25cqw}
 .split{background:linear-gradient(90deg,white 50%,transparent 50%),var(--art) right center/50% auto no-repeat}
 #view.split button{width:50%;padding:0 2%;font-size:90%}
 .split b{white-space:normal}
+
+main section,main section * {pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none}

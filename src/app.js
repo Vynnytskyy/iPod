@@ -28,6 +28,7 @@ function progress(){
   $('#left').textContent='−'+clock(Math.max(0,duration-time))
 }
 function render(){
+  view.inert=true
   view.classList.remove('split')
   view.replaceChildren()
   view.scrollTop=0
@@ -130,7 +131,7 @@ function rotate(step){
   }
 }
 function select(){
-  if(page==='now') player.togglePlay()
+  if(page==='now') $('#star')?.click()
   else rows[index]?.[1]()
 }
 wheel.onpointerdown=e=>{
@@ -160,11 +161,7 @@ wheel.onpointerup=()=>{
 }
 const controls={menu:back,prev:()=>player.prev(),next:()=>player.next(),toggle:()=>player.togglePlay(),select}
 for(const [id,action] of Object.entries(controls)) $('#'+id).onclick=action
-document.onkeydown=e=>{
-  const action={ArrowUp:()=>rotate(-1),ArrowDown:()=>rotate(1),ArrowLeft:controls.prev,
-    ArrowRight:controls.next,Escape:back,Enter:select,' ':controls.toggle}[e.key]
-  if(action && e.target===document.body){e.preventDefault();action()}
-}
+
 function updateArt(){
   const art=state?.playing ? state.track.cover : 'idle.png'
   view.style.setProperty('--art','url("'+encodeURI(art||'idle.png')+'")')
