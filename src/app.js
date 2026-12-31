@@ -196,6 +196,71 @@ function setColor(color){
   try{localStorage.setItem('ipod.color',color)}catch{}
 }
 try{setColor(localStorage.getItem('ipod.color')||'Silver')}catch{}
+function wheelFeedback(){
+  navigator.vibrate?.(7)
+  try{
+    const AudioEngine=window.AudioContext||window.webkitAudioContext
+    const ctx=wheelFeedback.context??=new AudioEngine()
+    if(ctx.state==='suspended') ctx.resume()
+    const buffer=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.035),ctx.sampleRate)
+    const samples=buffer.getChannelData(0)
+    for(let i=0;i<samples.length;i++){
+      const t=i/ctx.sampleRate
+      samples[i]=.045*Math.exp(-220*t)*(Math.sin(3700*t)+.42*Math.sin(9600*t)+.3*(Math.random()-.5))
+    }
+    const source=ctx.createBufferSource()
+    source.buffer=buffer
+    source.connect(ctx.destination)
+    source.start()
+  }catch{}
+}
+const redirect=location.origin+location.pathname
+function spotifyMenu(){
+  const account=localStorage.getItem('spotify.account')
+  openPage('Spotify',[
+    [account||'Connect Spotify',()=>account?window.open('https://open.spotify.com/','_blank'):connectSpotify()],
+    ['Disconnect',()=>{
+      localStorage.removeItem('spotify.account')
+      localStorage.removeItem('spotify.refresh')
+      back()
+    }]
+  ])
+}
+async function connectSpotify(){
+  if(location.protocol!=='https:') return message('Open the HTTPS player')
+  const client=localStorage.getItem('spotify.client')||prompt('Spotify Client ID — Redirect URI '+redirect)?.trim()
+  if(!client) return
+  const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+  const verifier=encode(crypto.getRandomValues(new Uint8Array(48)))
+  const state=crypto.randomUUID()
+  const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))))
+  sessionStorage.setItem('spotify.auth',JSON.stringify({state,verifier,client}))
+  location.assign('https://accounts.spotify.com/authorize?'+new URLSearchParams({
+    client_id:client,response_type:'code',redirect_uri:redirect,state,code_challenge:challenge,
+    code_challenge_method:'S256',scope:'user-read-private'
+  }))
+}
+async function finishSpotify(){
+  const params=new URLSearchParams(location.search)
+  const auth=JSON.parse(sessionStorage.getItem('spotify.auth')||'null')
+  if(!auth||params.get('state')!==auth.state) return
+  sessionStorage.removeItem('spotify.auth')
+  history.replaceState(null,'',location.pathname)
+  try{
+    if(!params.has('code')) throw Error()
+    const response=await fetch('https://accounts.spotify.com/api/token',{method:'POST',body:new URLSearchParams({
+      grant_type:'authorization_code',code:params.get('code'),redirect_uri:redirect,client_id:auth.client,code_verifier:auth.verifier
+    })})
+    if(!response.ok) throw Error()
+    const token=await response.json()
+    const profile=await fetch('https://api.spotify.com/v1/me',{headers:{Authorization:'Bearer '+token.access_token}})
+    if(!profile.ok) throw Error()
+    const account=await profile.json()
+    localStorage.setItem('spotify.account',account.display_name||account.id)
+    message('Spotify connected')
+  }catch{message('Spotify connection failed')}
+}
+
 function home(){
   stack.length=0
   page='home'
@@ -207,6 +272,7 @@ function home(){
     ...(player.importFiles?[['Add Files',()=>player.importFiles()]]:[]),
     ['Settings',()=>openPage('Settings',[
       ['Source · '+player.name,()=>player.importFiles ? player.importFiles() : message(player.name)],
+      ['Spotify',spotifyMenu],
       ['Player Color',()=>openPage('Player Color',['Silver','Pink','Black'].map(color=>[color,()=>{setColor(color);back()}]))],
       ['Top Shade · '+(document.documentElement.classList.contains('shade')?'On':'Off'),toggleShade],
       ['Volume',()=>openPage('Volume',volumeRows())]
@@ -315,7 +381,7 @@ const controls={menu:back,prev:()=>skipSong(-1),next:()=>skipSong(1),toggle:play
 $('#select').oncontextmenu=e=>{
   e.preventDefault()
 }
-for(const [id,action] of Object.entries(controls)) $('#'+id).onclick=action
+for(const [id,action] of Object.entries(controls)) $('#'+id).onclick=()=>{wheelFeedback();return action()}
 function updateArt(){
   const art=state?.playing ? state.track.cover : 'idle.png'
   view.classList.toggle('artwork',!!art && art!=='idle.png')
@@ -350,6 +416,7 @@ player.onStateChange(event=>{
   }
 })
 await player.init()
+finishSpotify()
 player.setVolume(volume)
 playlists=await player.getPlaylists()
 favorites=await player.getTracks('fav')
