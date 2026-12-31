@@ -1,0 +1,50 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;height:100dvh;display:grid;place-items:center;background:#ccd0d5;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden;user-select:none}
+main{width:min(100%,52dvh,460px);height:min(100%,880px);container-type:inline-size;display:grid;grid-template-rows:44% 56%;padding:6% 5% 0;background:linear-gradient(105deg,#bbbfc3,#f6f7f8 32%,#dddfe1 65%,#afb3b8);box-shadow:inset 0 3px 5px white,inset 0 -9px 16px #0004,0 20px 45px #28303a44;border-radius:38px}
+@media(min-width:501px){main{height:min(90dvh,805px);padding:26px 21px 0}}
+section{position:relative;background:white;border:8px solid #202125;border-radius:15px;overflow:hidden;box-shadow:0 1px 2px white,0 -1px 2px #555;display:grid;grid-template-rows:12% 88%;font:bold 4.7cqw Arial;color:#12151a}
+header,button{display:flex;align-items:center}
+header{padding:0 3%;background:linear-gradient(white,#d9dce0 50%,#adb1b7);border-bottom:1px solid #81858b;text-shadow:0 1px white}
+#status{margin-left:auto;color:#087eca;font-size:85%}
+i{width:8%;height:47%;margin-left:4%;background:linear-gradient(#ecffc8,#83ce36 52%,#53a622);border:1px solid #516154;position:relative;border-radius:2px}
+i:after{content:'';position:absolute;left:100%;top:20%;height:60%;width:3px;background:#666}
+button{background:none;border:none;font:inherit;color:inherit;cursor:pointer;justify-content:center}
+#view{min-height:0;overflow:auto;scrollbar-width:none}
+#view button{width:100%;height:16.6667%;padding:0 3%;justify-content:space-between;text-align:left}
+#view button.active{background:linear-gradient(#65caff,#057cef 58%,#025ac6);color:white;text-shadow:0 1px #0058ab}
+b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#view button:after{content:'';width:.44em;height:.44em;border:solid currentColor;border-width:3px 3px 0 0;transform:rotate(45deg);margin-right:1%;flex:none}
+article{height:76%;display:flex;align-items:center;gap:6%;padding:4%}
+img{width:46%;max-height:100%;object-fit:contain;box-shadow:0 3px 7px #0004}
+aside{min-width:0;display:grid;gap:2cqw;font-size:90%;overflow-wrap:anywhere}
+strong{font-size:125%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#view #star{width:auto;height:auto;padding:0;color:#176abe;font-size:130%}
+#star:after{display:none}
+footer{display:flex;align-items:center;gap:3%;padding:0 4%;height:20%;font-size:80%;font-variant-numeric:tabular-nums}
+input{min-width:0;flex:1;accent-color:#058fee}
+output{position:absolute;bottom:0;background:#212733ef;color:white;padding:3%;width:100%;font-size:85%}
+nav{align-self:center;justify-self:center;width:min(84%,38dvh);aspect-ratio:1;border-radius:50%;background:linear-gradient(#fff,#f4f5f7);box-shadow:0 -1px 2px #0005,0 2px 2px #fff;position:relative;touch-action:none;color:#89919c;font:bold 5cqw Arial}
+nav button{position:absolute;width:36%;height:36%;border-radius:50%;padding:0}
+nav button:active{filter:brightness(.72)}
+svg{width:32%;fill:currentColor}
+#menu{left:32%;top:-3%}
+#toggle{left:32%;bottom:-3%}
+#prev{top:32%;left:-3%}
+#next{top:32%;right:-3%;transform:rotate(180deg)}
+#select{inset:32%;background:linear-gradient(135deg,#babdc1,#f3f4f5);box-shadow:inset 0 1px 3px #0005,0 1px white}
+@media(orientation:landscape) and (max-height:540px){
+main{width:min(100%,190dvh);height:100%;grid-template-columns:52% 48%;grid-template-rows:100%;padding:3%;container-type:inline-size}
+section,nav{font-size:2.5cqw}nav{width:min(90%,80dvh)}
+}
+body{grid-template:100% / 100%}main{padding:min(6vw,26px) min(5vw,21px) 0}#view:empty{padding:4%}
+
+body{background:#dedede}
+@media(max-width:600px) and (orientation:portrait){
+body{padding:0}
+main{width:100%;height:100%;border-radius:0;box-shadow:none;padding:calc(env(safe-area-inset-top) + 4dvh) 2.2vw calc(env(safe-area-inset-bottom) + 1dvh);grid-template-rows:43% 57%;background:linear-gradient(#e7e7e7,#efefef 48%,#c6c6c6)}
+nav{width:min(77%,39dvh);transform:translateY(2dvh)}
+section{border-color:#303033;border-radius:10px;font-size:4.25cqw}
+}
+.split{background:linear-gradient(90deg,white 50%,transparent 50%),var(--art) right center/50% auto no-repeat}
+#view.split button{width:50%;padding:0 2%;font-size:90%}
+.split b{white-space:normal}

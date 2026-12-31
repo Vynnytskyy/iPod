@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ccd0d5">
+<title>Ipod</title><link rel="icon" type="image/png" href="./idle.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="512.png">
+<link rel="stylesheet" href="style.css">
+<body>
+<main>
+<section>
+<header><span id="heading">Ipod</span><span id="status"></span><i></i></header>
+<div id="view"></div>
+<output hidden></output>
+</section>
+<nav aria-label="Click Wheel">
+<button id="menu">MENU</button>
+<button id="prev" aria-label="Попередній"><svg viewBox="0 0 32 18"><path d="M1 1h3v16H1zM4 9L17 1V17ZM17 9L30 1V17Z"/></svg></button>
+<button id="next" aria-label="Наступний"><svg viewBox="0 0 32 18"><path d="M1 1h3v16H1zM4 9L17 1V17ZM17 9L30 1V17Z"/></svg></button>
+<button id="toggle" aria-label="Грати або призупинити"><svg viewBox="0 0 32 18"><path d="M1 1L15 9L1 17ZM19 1h4v16h-4zM27 1h4v16h-4z"/></svg></button>
+<button id="select" aria-label="Вибрати"></button>
+</nav>
+</main>
+<script>
+if(location.protocol==='file:' || !['localhost','127.0.0.1'].includes(location.hostname)){
+  document.write('<script src="library.js"><\/script>')
+}
+</script>
+<script src="player.js"></script>
+</body></html>
+
