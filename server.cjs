@@ -32,7 +32,7 @@ function metadata(file) {
       pos += 10
       if (!len || pos + len > end || !/^[A-Z0-9]{4}$/.test(id)) break
       const frame = data.subarray(pos, pos+len)
-      if (!flags && ['TIT2','TPE1'].includes(id)) {
+      if (!flags && ['TIT2','TPE1','TALB'].includes(id)) {
         const encoding = frame[0]
         let value = frame.subarray(1)
         if (encoding === 1 || encoding === 2) {
@@ -40,7 +40,7 @@ function metadata(file) {
           if (encoding === 2 || swapped[0] === 0xfe) swapped.swap16()
           value = swapped
         }
-        tags[id === 'TIT2' ? 'title' : 'artist'] = value.toString(encoding === 0 ? 'latin1' : encoding === 3 ? 'utf8' : 'utf16le').replace(/[\u0000\uFEFF]/g,'').trim()
+        tags[id === 'TIT2' ? 'title' : id === 'TALB' ? 'album' : 'artist'] = value.toString(encoding === 0 ? 'latin1' : encoding === 3 ? 'utf8' : 'utf16le').replace(/[\u0000\uFEFF]/g,'').trim()
       }
       if (!flags && id === 'APIC' && !tags.cover) {
         const mimeEnd = frame.indexOf(0, 1)
@@ -90,7 +90,7 @@ function metadata(file) {
             const entry = data.toString('utf8',cursor,cursor+n)
             const eq = entry.indexOf('=')
             const key = entry.slice(0,eq).toLowerCase()
-            if (key === 'title' || key === 'artist') tags[key] = entry.slice(eq+1)
+            if (['title','artist','album'].includes(key)) tags[key] = entry.slice(eq+1)
             cursor += n
           }
         } catch {}
@@ -115,8 +115,8 @@ function library() {
         let tags = {}
         try { tags = metadata(file) } catch {}
         const folder = path.posix.dirname(relative)
-        tracks.push({id:relative,folder,title:tags.title || path.parse(entry.name).name,
-          artist:tags.artist || (folder === '.' ? 'Моя музика' : path.posix.basename(folder)),
+        tracks.push({id:relative,folder,album:tags.album||"",title:tags.title || path.parse(entry.name).name,
+          artist:tags.artist || (folder === '.' ? 'Unknown Artist' : path.posix.basename(folder)),
           cover:tags.cover || 'idle.png',duration:0,url:'/music/'+relative.split('/').map(encodeURIComponent).join('/')})
       }
     }

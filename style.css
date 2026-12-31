@@ -50,3 +50,15 @@ section{border-color:#303033;border-radius:10px;font-size:4.25cqw}
 .split b{white-space:normal}
 
 main section,main section * {pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none}
+
+body[data-color="Pink"] main{
+  background:linear-gradient(110deg,#ffc1df,#d76d9a 26%,#b74f7a 66%,#f792bd);
+  box-shadow:inset 0 3px 9px #ffdbef,inset 0 -10px 20px #5d173c88,0 15px 35px #0002
+}
+body[data-color="Pink"] #select{background:linear-gradient(140deg,#a34b70,#e087a8)}
+body[data-color="Black"] main{
+  background:linear-gradient(155deg,#89878a,#57575b 42%,#19191c);
+  box-shadow:inset 0 2px 8px #ffffff66,inset 0 -10px 20px #0009,0 15px 35px #0003
+}
+body[data-color="Black"] nav{background:linear-gradient(#242427,#323235);color:#eee;box-shadow:0 -1px 2px #111,0 1px 1px #ffffff33}
+body[data-color="Black"] #select{background:linear-gradient(#303034,#626266);box-shadow:inset 0 1px 4px #111}

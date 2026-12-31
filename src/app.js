@@ -34,8 +34,8 @@ function render(){
   view.scrollTop=0
   $('#heading').textContent=page==='home'?'Ipod':page
   if(page==='now'){
-    $('#heading').textContent='Зараз грає'
-    view.innerHTML='<article><img alt=""><aside><strong></strong><span></span><button id="star"></button></aside></article><footer><span id="elapsed"></span><input id="bar" type="range" aria-label="Позиція"><span id="left"></span></footer>'
+    $('#heading').textContent='Now Playing'
+    view.innerHTML='<article><img alt=""><aside><strong></strong><span></span><button id="star"></button></aside></article><footer><span id="elapsed"></span><input id="bar" type="range" aria-label="Position"><span id="left"></span></footer>'
     const track=state.track
     $('img').src=track.cover||'idle.png'
     $('strong').textContent=track.title
@@ -43,7 +43,7 @@ function render(){
     const star=$('#star')
     star.hidden=!player.toggleFavorite
     star.textContent=favorites.some(t=>t.id===track.id)?'★':'☆'
-    star.ariaLabel='Змінити вибране'
+    star.ariaLabel='Toggle favorite'
     star.onclick=async()=>{
       await player.toggleFavorite(track)
       favorites=await player.getTracks('fav')
@@ -56,7 +56,8 @@ function render(){
   if(page==='home') updateArt()
   view.classList.toggle('split',page==='home')
   index=Math.max(0,Math.min(index,rows.length-1))
-  if(!rows.length) view.textContent='Натисни ☆ на екрані «Зараз грає», щоб додати трек.'
+  if(!rows.length) view.textContent=page==='Favorites'?'Hold the center button on a song for options.':'No songs. Select Add Files.'
+
   rows.forEach(([label,action],i)=>{
     const button=document.createElement('button')
     const title=document.createElement('b')
@@ -75,7 +76,7 @@ function openPage(name,items=[]){
   stack.push({page,index,rows})
   page=name
   rows=items
-  index=name==='Гучність'?10-Math.round(volume*10):0
+  index=name==='Volume'?10-Math.round(volume*10):0
   render()
 }
 function back(){
@@ -90,33 +91,41 @@ function back(){
 
 async function playPlaylist(playlist){
   const tracks=await player.getTracks(playlist.id)
-  if(!tracks.length){message('Немає треків');return}
+  if(!tracks.length){message('No tracks');return}
   await list(playlist)
-  await rows[0][1]()
+  await rows.find(row=>row[3])[1]()
 }
 async function list(playlist,restore=false){
   const tracks=await player.getTracks(playlist.id)
-  const items=tracks.map(track=>[track.title,async()=>{
+  const albums=(playlist.albums||[]).map(album=>[album.title,()=>list(album),()=>playPlaylist(album)])
+  const songs=tracks.map(track=>[track.title,async()=>{
     await player.loadTrack(track,tracks)
     openPage('now')
     stack.at(-1).playlist=playlist
     await player.play()
   }])
-  items.forEach(item=>item.push(item[1]))
+  songs.forEach((item,i)=>item.push(item[1],tracks[i]))
+  const items=[...albums,...songs]
   if(restore){rows=items;render()}
   else openPage(playlist.title,items)
 }
+function setColor(color){
+  document.body.dataset.color=color
+  try{localStorage.setItem('ipod.color',color)}catch{}
+}
+try{setColor(localStorage.getItem('ipod.color')||'Silver')}catch{}
 function home(){
   stack.length=0
   page='home'
   index=0
-  rows=[['Музика',()=>openPage('Музика',playlists.map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]))],
-    ['Зараз грає',()=>openPage('now'),()=>player.togglePlay()],
+  rows=[['Music',()=>openPage('Music',playlists.map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]))],
+    ['Now Playing',()=>openPage('now'),()=>player.togglePlay()],
     ...playlists.filter(p=>['fav','all'].includes(p.id)).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]),
-    ...(player.importFiles?[['Додати файли',()=>player.importFiles()]]:[]),
-    ['Налаштування',()=>openPage('Налаштування',[
-      ['Джерело · '+player.name,()=>player.importFiles ? player.importFiles() : message(player.name)],
-      ['Гучність',()=>openPage('Гучність',volumeRows())]
+    ...(player.importFiles?[['Add Files',()=>player.importFiles()]]:[]),
+    ['Settings',()=>openPage('Settings',[
+      ['Source · '+player.name,()=>player.importFiles ? player.importFiles() : message(player.name)],
+      ['Player Color',()=>openPage('Player Color',['Silver','Pink','Black'].map(color=>[color,()=>{setColor(color);back()}]))],
+      ['Volume',()=>openPage('Volume',volumeRows())]
     ])]]
   render()
 }
@@ -125,7 +134,7 @@ function volumeRows(){
     volume=(10-i)/10
     player.setVolume(volume)
     try { localStorage.setItem("orbit.volume",String(volume)) } catch {}
-    message('Гучність '+Math.round(volume*100)+'%')
+    message('Volume '+Math.round(volume*100)+'%')
     highlight()
   }])
 }
@@ -136,7 +145,7 @@ function rotate(step){
       volume=Math.max(0,Math.min(1,Math.round((volume+step/10)*10)/10))
       player.setVolume(volume)
       try { localStorage.setItem("orbit.volume",String(volume)) } catch {}
-      message('Гучність '+Math.round(volume*100)+'%')
+      message('Volume '+Math.round(volume*100)+'%')
     }
   }else if(rows.length){
     index=(index+step+rows.length)%rows.length
@@ -146,12 +155,36 @@ function rotate(step){
 function select(){
   if(page==='now'){
     seekMode=!seekMode
-    message(seekMode?'Перемотування':'Гучність')
+    message(seekMode?'Seek':'Volume')
   }
   else rows[index]?.[1]()
 }
+let holdTimer
+async function trackOptions(track){
+  openPage('Track Options',[
+    ['Toggle Favorite',async()=>{
+      await player.toggleFavorite(track)
+      favorites=await player.getTracks('fav')
+      home()
+    }],
+    ['Remove from Library',()=>openPage('Remove Song?',[
+      ['Cancel',back],
+      ['Remove',()=>player.removeTrack(track).catch(()=>message('Could not remove song'))]
+    ])],
+    ['Cancel',back]
+  ])
+}
 wheel.onpointerdown=e=>{
   if(!e.isPrimary) return
+  clearTimeout(holdTimer)
+  const track=page==='now'?state.track:rows[index]?.[3]
+  if(e.target.closest('#select') && track && track.id!=='empty'){
+    holdTimer=setTimeout(()=>{
+      if(!gesture) return
+      gesture.moved=true
+      trackOptions(track)
+    },650)
+  }
   gesture={button:e.target.closest('button'),angle:angle(e),sum:0,moved:false}
 }
 function angle(e){
@@ -171,8 +204,9 @@ wheel.onpointermove=e=>{
     gesture.sum=0
   }
 }
-wheel.onpointercancel=()=>gesture=null
+wheel.onpointercancel=()=>{clearTimeout(holdTimer);gesture=null}
 wheel.onpointerup=()=>{
+  clearTimeout(holdTimer)
   if(gesture?.moved){
     wheel.addEventListener('click',event=>{
       event.preventDefault()
@@ -189,7 +223,7 @@ async function playHighlighted(){
 const controls={menu:back,prev:()=>player.prev(),next:()=>player.next(),toggle:playHighlighted,select}
 $('#select').oncontextmenu=e=>{
   e.preventDefault()
-  if(page==='now') $('#star')?.click()
+
 }
 for(const [id,action] of Object.entries(controls)) $('#'+id).onclick=action
 
@@ -204,8 +238,13 @@ player.onStateChange(event=>{
   }
   state=event
   $('#status').textContent=event.playing?'▶':'Ⅱ'
-  if(event.type==='library'){home();list(playlists.find(p=>p.id==='all'));return}
-  if(event.type==='error') message('Не вдалося відтворити файл')
+  if(event.type==='library'){
+    playlists=player.getPlaylists()
+    favorites=player.getTracks('fav')
+    home()
+    return
+  }
+  if(event.type==='error') message('Playback failed')
   if(event.type==='trackChanged' && page==='now') render()
   progress()
   if(media && player.mediaSession){
