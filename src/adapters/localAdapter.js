@@ -67,14 +67,15 @@ export class LocalAdapter {
   organize(){
     const artists=new Map()
     for(const track of this.tracks){
-      const parts=track.id.split('/')
+      const parts=track.id.startsWith('import:') ? [] : track.id.split('/')
       const filename=parts.pop().replace(/\.(mp3|flac)$/i,'').split(/\s+[-–—]\s+/)
-      const artist=this.clean(track.artist) || (filename.length>1 && filename[0]) || parts[0] || 'Unknown Artist'
+      const folders=track.folder && track.folder!=='.' ? track.folder.split('/') : parts
+      const artist=this.clean(folders[0]) || this.clean(track.artist) || (filename.length>1 && filename[0]) || parts[0] || 'Unknown Artist'
       const key=this.key(artist)
       const label=artist.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/\b[a-z]/g,c=>c.toUpperCase())
       if(!artists.has(key) || label.includes(' ')) artists.set(key,label)
       track.artistKey=key
-      track.album=this.clean(track.album).replace(/^mp3xa\.(fm|me)$/i,'') || (parts.length>1 ? parts.at(-1) : '')
+      track.album=folders.length>1 ? this.clean(folders[1]) : this.clean(track.album).replace(/^mp3xa\.(fm|me)$/i,'')
       track.title=this.clean(track.title) || filename.at(-1)
     }
     for(const track of this.tracks) track.artist=artists.get(track.artistKey)

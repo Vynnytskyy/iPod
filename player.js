@@ -80,14 +80,15 @@ class LocalAdapter {
   organize(){
     const artists=new Map()
     for(const track of this.tracks){
-      const parts=track.id.split('/')
+      const parts=track.id.startsWith('import:') ? [] : track.id.split('/')
       const filename=parts.pop().replace(/\.(mp3|flac)$/i,'').split(/\s+[-–—]\s+/)
-      const artist=this.clean(track.artist) || (filename.length>1 && filename[0]) || parts[0] || 'Unknown Artist'
+      const folders=track.folder && track.folder!=='.' ? track.folder.split('/') : parts
+      const artist=this.clean(folders[0]) || this.clean(track.artist) || (filename.length>1 && filename[0]) || parts[0] || 'Unknown Artist'
       const key=this.key(artist)
       const label=artist.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/\b[a-z]/g,c=>c.toUpperCase())
       if(!artists.has(key) || label.includes(' ')) artists.set(key,label)
       track.artistKey=key
-      track.album=this.clean(track.album).replace(/^mp3xa\.(fm|me)$/i,'') || (parts.length>1 ? parts.at(-1) : '')
+      track.album=folders.length>1 ? this.clean(folders[1]) : this.clean(track.album).replace(/^mp3xa\.(fm|me)$/i,'')
       track.title=this.clean(track.title) || filename.at(-1)
     }
     for(const track of this.tracks) track.artist=artists.get(track.artistKey)
@@ -307,6 +308,7 @@ function render(){
   rows.forEach(([label,action],i)=>{
     const button=document.createElement('button')
     const title=document.createElement('b')
+    if(rows[i][4]) button.classList.add('album')
     title.textContent=label
     button.append(title)
     button.onclick=()=>{index=i;action()}
@@ -339,19 +341,22 @@ async function playPlaylist(playlist){
   const tracks=await player.getTracks(playlist.id)
   if(!tracks.length){message('No tracks');return}
   await list(playlist)
-  await rows.find(row=>row[3])[1]()
+  const first=rows.find(row=>row[3]?.id===tracks[0].id)
+  if(first) await first[1]()
+  else await rows.find(row=>row[4])[2]()
 }
 async function list(playlist,restore=false){
   const tracks=await player.getTracks(playlist.id)
-  const albums=(playlist.albums||[]).map(album=>[album.title,()=>list(album),()=>playPlaylist(album)])
-  const songs=tracks.map(track=>[track.title,async()=>{
+  const albums=(playlist.albums||[]).map(album=>[album.title,()=>list(album),()=>playPlaylist(album),null,true])
+  const singles=playlist.albums ? tracks.filter(track=>!track.album) : tracks
+  const songs=singles.map(track=>[track.title,async()=>{
     await player.loadTrack(track,tracks)
     openPage('now')
     stack.at(-1).playlist=playlist
     await player.play()
   }])
-  songs.forEach((item,i)=>item.push(item[1],tracks[i]))
-  const items=[...albums,...songs]
+  songs.forEach((item,i)=>item.push(item[1],singles[i]))
+  const items=[...albums,...songs].sort((a,b)=>a[0].localeCompare(b[0],'en',{numeric:true,sensitivity:'base'}))
   if(restore){rows=items;render()}
   else openPage(playlist.title,items)
 }
@@ -367,7 +372,7 @@ function home(){
   stack.length=0
   page='home'
   index=0
-  rows=[['Music',()=>openPage('Music',playlists.map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]))],
+  rows=[['Music',()=>openPage('Music',playlists.filter(p=>p.id.startsWith('artist:')).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]))],
     ['Now Playing',()=>openPage('now'),()=>player.togglePlay()],
     ...playlists.filter(p=>['fav','all'].includes(p.id)).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]),
     ...(player.importFiles?[['Add Files',()=>player.importFiles()]]:[]),

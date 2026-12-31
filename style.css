@@ -71,3 +71,5 @@ html{background-color:var(--status-tint)}
   html{background-image:var(--finish);background-size:100% 100dvh}
   body,body[data-color] main{background:transparent}
 }
+
+#view button.album b::before{content:"";display:inline-block;width:1em;height:.68em;margin-right:.45em;border-radius:2px;background:currentColor;box-shadow:-.2em -.23em 0 -.15em currentColor;opacity:.8}
