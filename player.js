@@ -88,7 +88,12 @@ class LocalAdapter {
       const label=artist.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/\b[a-z]/g,c=>c.toUpperCase())
       if(!artists.has(key) || label.includes(' ')) artists.set(key,label)
       track.artistKey=key
-      track.album=folders.length>1 ? this.clean(folders[1]) : this.clean(track.album).replace(/^mp3xa\.(fm|me)$/i,'')
+      // Folder structure defines albums for disk tracks. Phone imports only have tags.
+      if(track.id.startsWith('import:')){
+        track.album=this.clean(track.album).replace(/^mp3xa\.(fm|me)$/i,'')
+      }else{
+        track.album=folders.length>1 ? folders[1] : ''
+      }
       track.title=this.clean(track.title) || filename.at(-1)
     }
     for(const track of this.tracks) track.artist=artists.get(track.artistKey)
