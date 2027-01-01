@@ -137,7 +137,17 @@ if(process.argv.includes('--build-catalog') || process.argv.includes('--open')){
   const known=new Map(old.map(track=>[track.id,track]))
   const tracks=library().map(track=>{
     const previous=known.get(track.id)
-    return previous ? {...track,...previous,id:track.id,folder:track.folder,url:track.url} : track
+    if (!previous) return track
+    const tags = cache.get(path.join(music, track.id))?.tags || {}
+    return {
+      ...previous,
+      ...track,
+      title: tags.title || previous.title || track.title,
+      artist: tags.artist || previous.artist || track.artist,
+      album: tags.album || previous.album || track.album,
+      cover: tags.cover || previous.cover || track.cover,
+      duration: previous.duration || track.duration
+    }
   })
   const arg=process.argv.find(value=>value.startsWith('--catalog-out='))
   const output=arg ? arg.slice('--catalog-out='.length) : path.join(root,'library.js')

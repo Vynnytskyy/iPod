@@ -7,7 +7,7 @@ const { spawnSync } = require('node:child_process')
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ipod-catalog-test-'))
 try {
   fs.copyFileSync(path.join(__dirname, '..', 'server.cjs'), path.join(temp, 'server.cjs'))
-  const old = [{ id: 'Artist/kept.mp3', title: 'Curated', artist: 'Old', folder: 'Artist', url: '/music/Artist/kept.mp3', cover: 'idle.png', duration: 12 }, { id: 'Artist/deleted.mp3', title: 'Deleted' }]
+  const old = [{id:'Artist/Album/Tagged.mp3',title:'Old title',cover:'idle.png'}, { id: 'Artist/kept.mp3', title: 'Curated', artist: 'Old', folder: 'Artist', url: '/music/Artist/kept.mp3', cover: 'idle.png', duration: 12 }, { id: 'Artist/deleted.mp3', title: 'Deleted' }]
   fs.writeFileSync(path.join(temp, 'library.js'), 'window.orbitTracks=' + JSON.stringify(old) + ';')
   const artist = path.join(temp, 'music', 'Artist')
   const album = path.join(artist, 'Album')
