@@ -477,13 +477,13 @@ function switchSong(){
     }
     if(!current.isConnected || current.turn!==turn) return
     const startAngle=current.visibleAngle ?? 18
-    const endAngle=18-direction*360
+    const endAngle=18-direction*180
     let visible=current
     let start
     function frame(now){
       if(!visible.isConnected || visible.turn!==turn) return
       start ??= now
-      const t=Math.min(1,(now-start)/1050)
+      const t=Math.min(1,(now-start)/525)
       // Ease over the first and last fifth, keeping the middle speed steady.
       const ramp=Math.min(t,1-t)
       const distance=ramp<0.2 ? ramp*ramp/0.4 : ramp-0.1
