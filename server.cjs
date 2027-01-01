@@ -127,6 +127,9 @@ function library() {
   return tracks.sort((a,b)=>a.id.localeCompare(b.id))
 }
 
+if(process.argv.includes('--open')){
+  fs.writeFileSync(path.join(root,'library.js'),'window.orbitTracks='+JSON.stringify(library())+';')
+}
 const server = http.createServer((req,res)=>{
   try {
     const pathname = decodeURIComponent(new URL(req.url,'http://localhost').pathname)
