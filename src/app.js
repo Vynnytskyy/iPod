@@ -228,6 +228,11 @@ function wheelFeedback(){
 const redirect=location.origin+location.pathname
 
 const spotifyKey='ipod.spotify.session'
+const spotifyScopes=['user-read-private','user-read-email','user-library-read','streaming','user-modify-playback-state']
+function hasSpotifyScopes(scope){
+  const granted=new Set((scope||'').split(/\s+/))
+  return spotifyScopes.every(permission=>granted.has(permission))
+}
 let spotifyDevice, deviceReady, streaming=false
 function prepareSpotify(){
   if(deviceReady) return deviceReady
@@ -283,7 +288,7 @@ function leaveSpotify(){
 }
 async function startSpotify(uri,queue){
   const session=JSON.parse(sessionStorage.getItem(spotifyKey))
-  if(!session?.streaming || Date.now()>=session.expires) return connectSpotify()
+  if(!hasSpotifyScopes(session?.scope) || Date.now()>=session.expires) return connectSpotify()
   try{
     const ready=prepareSpotify()
     spotifyDevice?.activateElement().catch(()=>{})
@@ -306,7 +311,7 @@ function toggleSource(){
 
 async function likedSongs(offset=0){
   const session=JSON.parse(sessionStorage.getItem(spotifyKey))
-  if(!session?.streaming || Date.now()>=session.expires) return connectSpotify()
+  if(!hasSpotifyScopes(session?.scope) || Date.now()>=session.expires) return connectSpotify()
   const originPage=page
   try{
     message('Loading liked songs…')
@@ -363,7 +368,7 @@ async function connectSpotify(){
   sessionStorage.setItem('spotify.auth',JSON.stringify({state,verifier,client}))
   location.assign('https://accounts.spotify.com/authorize?'+new URLSearchParams({
     client_id:client,response_type:'code',redirect_uri:redirect,state,code_challenge:challenge,
-    code_challenge_method:'S256',scope:'user-read-private user-library-read streaming user-modify-playback-state'
+    code_challenge_method:'S256',scope:spotifyScopes.join(' ')
   }))
 }
 async function finishSpotify(){
@@ -379,10 +384,16 @@ async function finishSpotify(){
     })})
     if(!response.ok) throw Error()
     const token=await response.json()
+    if(!hasSpotifyScopes(token.scope)){
+      sessionStorage.removeItem(spotifyKey)
+      message('Missing Spotify permissions. Reconnect Spotify.')
+      return
+    }
+    localStorage.setItem('spotify.client',auth.client)
     const profile=await fetch('https://api.spotify.com/v1/me',{headers:{Authorization:'Bearer '+token.access_token}})
     if(!profile.ok) throw Error()
     const account=await profile.json()
-    sessionStorage.setItem(spotifyKey,JSON.stringify({streaming:true,access:token.access_token,expires:Date.now()+token.expires_in*1000}))
+    sessionStorage.setItem(spotifyKey,JSON.stringify({scope:token.scope,access:token.access_token,expires:Date.now()+token.expires_in*1000}))
     localStorage.setItem('spotify.account',account.display_name||account.id)
     prepareSpotify().catch(error=>message(error.message))
     await likedSongs()
