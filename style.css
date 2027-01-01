@@ -102,11 +102,13 @@ main{position:relative}
   main{z-index:1}
 }
 
+
 @media (max-width:600px) and (orientation:portrait){
-  html,body{background-color:var(--bottom-tone,#c6c6c6);overscroll-behavior:none}
-  html[data-color="Pink"]{--bottom-tone:#cf6d96}
-  html[data-color="Black"]{--bottom-tone:#19191c}
-  body{height:100lvh;min-height:100%;bottom:auto}
-  body::before{position:absolute;inset:-4px;background:var(--finish)}
-  main{height:100dvh;align-self:start}
+  html{background:var(--edge,#c6c6c6);height:100%;overscroll-behavior:none}
+  html[data-color="Pink"]{--edge:#cf6892}
+  html[data-color="Black"]{--edge:#19191c}
+  body{position:fixed;inset:0;height:100%;padding:0;overscroll-behavior:none;background:var(--finish)}
+  body::before{content:none}
+  main{height:100%;min-height:0;align-self:stretch}
+  body::after{content:'';position:fixed;inset:auto 0 0;height:calc(env(safe-area-inset-bottom,0px) + 5vh);background:linear-gradient(transparent,var(--edge,#c6c6c6));pointer-events:none}
 }

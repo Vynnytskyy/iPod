@@ -426,10 +426,52 @@ async function list(playlist,restore=false){
   else openPage(playlist.title,items)
 }
 
-function showFlow(){
+
+let savedReleases
+async function spotifyCards(){
+  const session=JSON.parse(sessionStorage.getItem(spotifyKey)||'null')
+  if(!session || Date.now()>=session.expires) return []
+  const releases=new Map()
+  let offset=0
+  while(true){
+    const response=await fetch('https://api.spotify.com/v1/me/tracks?limit=50&offset='+offset,{
+      headers:{Authorization:'Bearer '+session.access}
+    })
+    if(!response.ok) throw Error('Spotify · '+response.status)
+    const result=await response.json()
+    for(const item of result.items){
+      const song=item.track
+      if(!song?.uri || song.is_local || song.is_playable===false) continue
+      const album=song.album
+      const single=!album?.id || album.album_type==='single' || album.total_tracks===1
+      const key=single?song.uri:album.id
+      if(!releases.has(key)) releases.set(key,{single,album,songs:[]})
+      releases.get(key).songs.push(song)
+    }
+    if(!result.next || !result.items.length) break
+    offset+=result.items.length
+  }
+  const cards=[]
+  for(const {single,album,songs} of releases.values()){
+    songs.sort((a,b)=>a.disc_number-b.disc_number||a.track_number-b.track_number)
+    const queue=songs.map(song=>song.uri)
+    const art=album?.images?.[1]?.url||album?.images?.[0]?.url||'idle.png'
+    const title=single?songs[0].name:album.name
+    const artist=(single?songs[0].artists:album.artists).map(a=>a.name).join(', ')
+    const play=()=>startSpotify(queue[0],queue)
+    const browse=()=>openPage(title,songs.map(song=>{
+      const launch=()=>startSpotify(song.uri,queue)
+      return [song.name,launch,launch,{id:song.uri,artist:song.artists.map(a=>a.name).join(', '),cover:art}]
+    }))
+    cards.push([title,single?play:browse,play,null,!single,{art,artist:artist+' · Spotify'}])
+  }
+  return cards
+}
+
+async function showFlow(){
   const albums=playlists.flatMap(p=>(p.albums||[]).map(album=>({...album,artist:p.title})))
   const singles=player.getTracks('all').filter(track=>!track.album)
-  if(!albums.length && !singles.length) return message('No music')
+
   const cards=albums.map(album=>{
     const tracks=player.getTracks(album.id)
     const art=tracks.find(t=>t.cover && t.cover!=='idle.png')?.cover||'idle.png'
@@ -452,6 +494,19 @@ function showFlow(){
     }
     cards.push([song.title,play,play,song,false,{art:song.cover||'idle.png',artist:song.artist}])
   }
+  const origin=rows
+  if(sessionStorage.getItem(spotifyKey)){
+    try{
+      if(!savedReleases){
+        message('Loading Spotify…')
+        savedReleases=spotifyCards().catch(error=>{savedReleases=null;throw error})
+      }
+      cards.push(...await savedReleases)
+    }catch(error){message(error.message)}
+  }
+  if(rows!==origin) return
+  if(!cards.length) return message('No music')
+  cards.sort((a,b)=>Number(b[4])-Number(a[4]))
   openPage('Cover Flow',cards)
 }
 function drawFlow(){
@@ -488,7 +543,7 @@ function setColor(color){
   document.body.dataset.color=color
   document.documentElement.dataset.color=color
   const tint=getComputedStyle(document.documentElement).getPropertyValue('--status-tint').trim()
-  document.querySelector('meta[name="theme-color"]').content=document.documentElement.classList.contains('shade')?'#373737':tint
+  document.querySelector('meta[name="theme-color"]').content=document.documentElement.classList.contains('shade')?'#373737':getComputedStyle(document.documentElement).getPropertyValue('--edge').trim()||'#c6c6c6'
   try{localStorage.setItem('ipod.color',color)}catch{}
 }
 try{setColor(localStorage.getItem('ipod.color')||'Silver')}catch{}
@@ -534,6 +589,7 @@ function prepareSpotify(){
       for(const type of ['initialization_error','authentication_error','account_error','playback_error']){
         spotifyDevice.addListener(type,error=>{
           if(type==='authentication_error' || /invalid token scopes/i.test(error.message)){
+            savedReleases=null
             sessionStorage.removeItem(spotifyKey)
             deviceReady=null
             message('Spotify permissions missing')
@@ -595,6 +651,7 @@ function toggleSource(){
 }
 
 async function likedSongs(offset=0){
+  if(!offset) savedReleases=null
   const session=JSON.parse(sessionStorage.getItem(spotifyKey))
   if(!hasSpotifyScopes(session?.scope) || Date.now()>=session.expires) return connectSpotify()
   const originPage=page
@@ -605,7 +662,10 @@ async function likedSongs(offset=0){
     })
     if(page!==originPage) return
     if(!response.ok){
-      if(response.status===401) sessionStorage.removeItem(spotifyKey)
+      if(response.status===401){
+        savedReleases=null
+        sessionStorage.removeItem(spotifyKey)
+      }
       return message(response.status===429?'Try again later':'Spotify access denied · '+response.status)
     }
     const result=await response.json()
@@ -635,6 +695,7 @@ function spotifyMenu(){
       }
       spotifyDevice?.disconnect()
       deviceReady=null
+      savedReleases=null
       sessionStorage.removeItem(spotifyKey)
       localStorage.removeItem('spotify.account')
       localStorage.removeItem('spotify.refresh')
@@ -670,6 +731,7 @@ async function finishSpotify(){
     if(!response.ok) throw Error()
     const token=await response.json()
     if(!hasSpotifyScopes(token.scope)){
+      savedReleases=null
       sessionStorage.removeItem(spotifyKey)
       message('Missing Spotify permissions. Reconnect Spotify.')
       return
