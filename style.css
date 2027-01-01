@@ -101,3 +101,12 @@ main{position:relative}
   body::before{content:'';position:fixed;inset:-2px;pointer-events:none;background:var(--finish);z-index:0}
   main{z-index:1}
 }
+
+@media (max-width:600px) and (orientation:portrait){
+  html,body{background-color:var(--bottom-tone,#c6c6c6);overscroll-behavior:none}
+  html[data-color="Pink"]{--bottom-tone:#cf6d96}
+  html[data-color="Black"]{--bottom-tone:#19191c}
+  body{height:100lvh;min-height:100%;bottom:auto}
+  body::before{position:absolute;inset:-4px;background:var(--finish)}
+  main{height:100dvh;align-self:start}
+}

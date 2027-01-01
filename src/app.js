@@ -242,7 +242,14 @@ function prepareSpotify(){
       spotifyDevice.addListener('not_ready',()=>{deviceReady=null})
       spotifyDevice.addListener('player_state_changed',syncSpotify)
       for(const type of ['initialization_error','authentication_error','account_error','playback_error']){
-        spotifyDevice.addListener(type,error=>{message(error.message);reject(error)})
+        spotifyDevice.addListener(type,error=>{
+          if(type==='authentication_error' || /invalid token scopes/i.test(error.message)){
+            sessionStorage.removeItem(spotifyKey)
+            deviceReady=null
+            message('Spotify permissions missing')
+          }else message(error.message)
+          reject(error)
+        })
       }
       spotifyDevice.connect().then(ok=>{if(!ok) reject(Error('Spotify offline'))}).catch(reject)
     }
@@ -291,7 +298,7 @@ async function startSpotify(uri,queue){
     streaming=true
     syncSpotify(await spotifyDevice.getCurrentState())
     if(streaming && page!=='now') openPage('now')
-  }catch(error){message(error.message)}
+  }catch(error){message(sessionStorage.getItem(spotifyKey)?error.message:"Spotify permissions missing")}
 }
 function toggleSource(){
   return streaming ? spotifyDevice.togglePlay() : player.togglePlay()
