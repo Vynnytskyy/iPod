@@ -163,3 +163,8 @@ nav{outline:1px solid #24293226;outline-offset:-1px}
 @media(prefers-reduced-motion:reduce){.rail img{transition:none}}
 .rail{container-type:size}
 .rail img{width:min(42cqw,88cqh);height:min(42cqw,88cqh)}
+
+#bar {
+  margin: 0;
+  -webkit-box-reflect: below 1px linear-gradient(transparent 20%, rgba(0,0,0,.27));
+}
