@@ -393,7 +393,8 @@ async function list(playlist,restore=false){
 
 function showFlow(){
   const albums=playlists.flatMap(p=>(p.albums||[]).map(album=>({...album,artist:p.title})))
-  if(!albums.length) return message('No albums')
+  const singles=player.getTracks('all').filter(track=>!track.album)
+  if(!albums.length && !singles.length) return message('No music')
   const cards=albums.map(album=>{
     const tracks=player.getTracks(album.id)
     const art=tracks.find(t=>t.cover && t.cover!=='idle.png')?.cover||'idle.png'
@@ -407,6 +408,15 @@ function showFlow(){
     }
     return [album.title,reveal,()=>playPlaylist(album),null,false,{art,artist:album.artist}]
   })
+  for(const song of singles){
+    const play=async()=>{
+      leaveSpotify()
+      await player.loadTrack(song,singles)
+      openPage('now')
+      await player.play()
+    }
+    cards.push([song.title,play,play,song,false,{art:song.cover||'idle.png',artist:song.artist}])
+  }
   openPage('Cover Flow',cards)
 }
 function drawFlow(){
