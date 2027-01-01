@@ -37,6 +37,7 @@ function render(){
   view.classList.remove('split','opened')
   view.replaceChildren()
   view.scrollTop=0
+  view.classList.toggle('playing-page',page==='now')
   view.classList.toggle('flow',page==='Cover Flow')
   const parent=stack.at(-1)
   const flipped=parent?.page==='Cover Flow' && page!=='now' && parent.rows[parent.index][4]
@@ -118,6 +119,7 @@ function highlight(){
 }
 function openPage(name,items=[]){
   stack.push({page,index,rows})
+  const sleeve=name==='now' ? view.querySelector('.sleeve') : null
   if(name==='now') seekMode=false
   const flip=page==='Cover Flow'
   page=name
@@ -125,12 +127,43 @@ function openPage(name,items=[]){
   index=name==='Volume'?10-Math.round(volume*10):0
   render()
   if(!flip && name!=='now' && name!=='Search') view.animate([{transform:'translateX(85%)'},{transform:'none'}],{duration:230,easing:'ease-out'})
-  if(name==='now') animateSong(1)
+  if(name==='now') animateSong(1,sleeve)
 }
-function animateSong(direction){
+function animateSong(direction, sleeve){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const art=view.querySelector('article img')
-  art?.animate([{transform:'perspective(500px) translateX('+(direction*75)+'%) rotateY('+(direction*64)+'deg)',opacity:.3},{transform:getComputedStyle(art).transform,opacity:1}],{duration:310,easing:'ease-out'})
-  view.querySelector('aside')?.animate([{opacity:0},{opacity:1}],300)
+  const delay=sleeve ? 145 : 0
+  if(sleeve){
+    sleeve.getAnimations().forEach(animation=>animation.cancel())
+    view.append(sleeve)
+    const exit=sleeve.animate([
+      {transform:'perspective(600px) rotateY(0deg)'},
+      {transform:'perspective(600px) translateX(-27%) rotateY(-90deg) scale(.76)'}
+    ],{duration:delay,easing:'ease-in',fill:'forwards'})
+    exit.onfinish=()=>sleeve.remove()
+  }
+
+  const easing='cubic-bezier(.18,.74,.22,1)'
+  const angle=direction*88
+  art.animate([
+    {transform:'perspective(95cqw) translateX(14%) rotateY('+angle+'deg)',opacity:0},
+    {opacity:1,offset:.12},
+    {transform:'perspective(95cqw) translateX(0%) rotateY(18deg)',opacity:1}
+  ],{delay,duration:390,easing,fill:'backwards'})
+
+  let rowDelay=delay+200
+  for(const row of view.querySelectorAll('aside > *')){
+    if(row.hidden || !row.textContent) continue
+    row.animate([
+      {transform:'translateX(9cqw)',opacity:0},
+      {transform:'translateX(0)',opacity:1}
+    ],{delay:rowDelay,duration:300,easing,fill:'backwards'})
+    rowDelay+=48
+  }
+  view.querySelector('footer').animate([
+    {transform:'translateY(5px)',opacity:0},
+    {transform:'translateY(0)',opacity:1}
+  ],{delay:delay+265,duration:255,easing,fill:'backwards'})
 }
 function back(){
   if(page==='Search') $('#query').blur()
@@ -406,7 +439,11 @@ function syncSpotify(snapshot){
   const track=changed?{id:song.uri,title:song.name,artist:song.artists.map(a=>a.name).join(', '),album:song.album.name,cover:song.album.images[0]?.url||'idle.png'}:state.track
   state={track,playing:!snapshot.paused,time:snapshot.position/1000,duration:snapshot.duration/1000}
   $('#status').textContent=state.playing?'▶︎':'Ⅱ'
-  if(page==='now' && changed) render()
+  if(page==='now' && changed){
+    render()
+    animateSong(slideDirection)
+    slideDirection=1
+  }
   if(splitPage()) updateArt()
   progress()
 }
@@ -743,8 +780,8 @@ async function playHighlighted(){
 }
 let slideDirection=1
 function skipSong(direction){
-  if(streaming) return direction<0 ? spotifyDevice.previousTrack() : spotifyDevice.nextTrack()
   slideDirection=direction
+  if(streaming) return direction<0 ? spotifyDevice.previousTrack() : spotifyDevice.nextTrack()
   return direction<0 ? player.prev() : player.next()
 }
 const controls={menu:back,prev:()=>page==='Search'?$('#query').focus({preventScroll:true}):skipSong(-1),next:()=>skipSong(1),toggle:playHighlighted,select}

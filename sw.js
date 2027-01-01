@@ -1,4 +1,4 @@
-const cacheName = 'orbit-shell-v32'
+const cacheName = 'orbit-shell-v33'
 const files = ['jsmediatags.min.js','idle.png','./player.js','./library.js','./','index.html','style.css','manifest.json','wheel-180.png','wheel-192.png','wheel-512.png','src/app.js','src/adapters/playerAdapter.js','src/adapters/localAdapter.js']
 self.oninstall = event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)))
 self.onactivate = event => event.waitUntil(caches.keys().then(keys =>

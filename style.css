@@ -168,3 +168,5 @@ nav{outline:1px solid #24293226;outline-offset:-1px}
   margin: 0;
   -webkit-box-reflect: below 1px linear-gradient(transparent 20%, rgba(0,0,0,.27));
 }
+
+#view.playing-page{position:relative;overflow:hidden}
