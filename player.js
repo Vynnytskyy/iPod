@@ -452,6 +452,64 @@ function animateSong(direction, sleeve){
     {transform:'perspective(95cqw) translateX(0%) rotateY(18deg)',opacity:1}
   ],{delay,duration:390,easing,fill:'backwards'})
 
+  animateDetails(delay)
+}
+// Keep the same cover in place while the new artwork decodes.
+function switchSong(){
+  const direction=slideDirection
+  slideDirection=1
+  const current=view.querySelector('article img')
+  render()
+  if(!current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const next=view.querySelector('article img')
+  current.getAnimations().forEach(animation=>animation.cancel())
+  next.replaceWith(current)
+  animateDetails(0)
+
+  // A quick second skip continues from the visible angle.
+  const turn=Symbol()
+  current.turn=turn
+  async function spin(){
+    try{
+      await next.decode()
+    }catch{
+      next.src='idle.png'
+    }
+    if(!current.isConnected || current.turn!==turn) return
+    const startAngle=current.visibleAngle ?? 18
+    const endAngle=18-direction*360
+    let visible=current
+    let start
+    function frame(now){
+      if(!visible.isConnected || visible.turn!==turn) return
+      start ??= now
+      const t=Math.min(1,(now-start)/680)
+      const angle=startAngle+(endAngle-startAngle)*t*t*(3-2*t)
+      const edge=direction===1 ? -90 : 90
+      const swapping=visible===current && (angle-edge)*direction<=0
+      if(swapping){
+        next.turn=turn
+        current.replaceWith(next)
+        visible=next
+      }
+      // Show the artwork upright on both faces of the sleeve.
+      const face=swapping && t<1 ? edge : angle-180*Math.round(angle/180)
+      visible.visibleAngle=face
+      visible.style.transform='perspective(95cqw) rotateY('+face+'deg)'
+      if(t<1) requestAnimationFrame(frame)
+      else {
+        visible.style.removeProperty('transform')
+        delete visible.visibleAngle
+        delete visible.turn
+      }
+    }
+    requestAnimationFrame(frame)
+  }
+  spin()
+}
+
+function animateDetails(delay){
+  const easing='cubic-bezier(.18,.74,.22,1)'
   let rowDelay=delay+200
   for(const row of view.querySelectorAll('aside > *')){
     if(row.hidden || !row.textContent) continue
@@ -741,9 +799,7 @@ function syncSpotify(snapshot){
   state={track,playing:!snapshot.paused,time:snapshot.position/1000,duration:snapshot.duration/1000}
   $('#status').textContent=state.playing?'▶︎':'Ⅱ'
   if(page==='now' && changed){
-    render()
-    animateSong(slideDirection)
-    slideDirection=1
+    switchSong()
   }
   if(splitPage()) updateArt()
   progress()
@@ -1106,9 +1162,7 @@ player.onStateChange(event=>{
   $('#status').textContent=event.playing?'▶︎':'Ⅱ'
   if(event.type==='error') message('Playback failed')
   if(event.type==='trackChanged' && page==='now'){
-    render()
-    animateSong(slideDirection)
-    slideDirection=1
+    switchSong()
   }
   progress()
   if(media && player.mediaSession){
