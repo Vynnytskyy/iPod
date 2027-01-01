@@ -215,11 +215,42 @@ function wheelFeedback(){
   }catch{}
 }
 const redirect=location.origin+location.pathname
+
+const spotifyKey='ipod.spotify.session'
+async function likedSongs(offset=0){
+  const session=JSON.parse(sessionStorage.getItem(spotifyKey))
+  if(!session || Date.now()>=session.expires) return connectSpotify()
+  const originPage=page
+  try{
+    message('Loading liked songs…')
+    const response=await fetch('https://api.spotify.com/v1/me/tracks?limit=50&offset='+offset,{
+      headers:{Authorization:'Bearer '+session.access}
+    })
+    if(page!==originPage) return
+    if(!response.ok){
+      if(response.status===401) sessionStorage.removeItem(spotifyKey)
+      return message(response.status===429?'Try again later':'Spotify access denied · '+response.status)
+    }
+    const result=await response.json()
+    if(page!==originPage) return
+    const entries=[]
+    for(const {track} of result.items){
+      if(!track?.id || !/^[a-zA-Z0-9]+$/.test(track.id)) continue
+      const launch=()=>window.open('https://open.spotify.com/track/'+track.id,'_blank','noopener')
+      entries.push([track.name,launch,launch,{id:'spotify:'+track.id,artist:track.artists.map(a=>a.name).join(', '),cover:track.album?.images?.at(-1)?.url||'idle.png'}])
+    }
+    if(result.next) entries.push(['Next 50',()=>likedSongs(offset+result.limit)])
+    if(!entries.length) entries.push(['No liked songs',back])
+    openPage('Liked Songs',entries)
+  }catch(error){message('Spotify unavailable')}
+}
+
 function spotifyMenu(){
-  const account=localStorage.getItem('spotify.account')
+  const account=sessionStorage.getItem(spotifyKey) && localStorage.getItem('spotify.account')
   openPage('Spotify',[
     [account||'Connect Spotify',()=>account?window.open('https://open.spotify.com/','_blank'):connectSpotify()],
     ['Disconnect',()=>{
+      sessionStorage.removeItem(spotifyKey)
       localStorage.removeItem('spotify.account')
       localStorage.removeItem('spotify.refresh')
       back()
@@ -237,7 +268,7 @@ async function connectSpotify(){
   sessionStorage.setItem('spotify.auth',JSON.stringify({state,verifier,client}))
   location.assign('https://accounts.spotify.com/authorize?'+new URLSearchParams({
     client_id:client,response_type:'code',redirect_uri:redirect,state,code_challenge:challenge,
-    code_challenge_method:'S256',scope:'user-read-private'
+    code_challenge_method:'S256',scope:'user-read-private user-library-read'
   }))
 }
 async function finishSpotify(){
@@ -256,8 +287,9 @@ async function finishSpotify(){
     const profile=await fetch('https://api.spotify.com/v1/me',{headers:{Authorization:'Bearer '+token.access_token}})
     if(!profile.ok) throw Error()
     const account=await profile.json()
+    sessionStorage.setItem(spotifyKey,JSON.stringify({access:token.access_token,expires:Date.now()+token.expires_in*1000}))
     localStorage.setItem('spotify.account',account.display_name||account.id)
-    message('Spotify connected')
+    await likedSongs()
   }catch{message('Spotify connection failed')}
 }
 
@@ -266,6 +298,7 @@ function home(){
   page='home'
   index=0
   rows=[['Music',()=>openPage('Music',playlists.filter(p=>p.id.startsWith('artist:')).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]))],
+    ['Spotify',()=>openPage('Spotify',[['Liked Songs',()=>likedSongs()]])],
     ['Cover Flow',showFlow],
     ['Now Playing',()=>openPage('now'),()=>player.togglePlay()],
     ...playlists.filter(p=>['fav','all'].includes(p.id)).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]),
@@ -330,7 +363,7 @@ wheel.onpointerdown=e=>{
 
   clearTimeout(holdTimer)
   const track=page==='now'?state.track:rows[index]?.[3]
-  if(e.target.closest('#select') && track && track.id!=='empty'){
+  if(e.target.closest('#select') && track && !track.id.startsWith('spotify:') && track.id!=='empty'){
     holdTimer=setTimeout(()=>{
       if(!gesture) return
       gesture.moved=true
