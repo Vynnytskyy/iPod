@@ -87,6 +87,9 @@ function render(){
   if(splitPage()) updateArt()
   view.classList.toggle('split',splitPage())
   index=Math.max(0,Math.min(index,rows.length-1))
+  if(page===downloads && !rows.length){
+    rows=[['Download Music',offlineMenu]]
+  }
   if(!rows.length) view.textContent=page.title==='Favorites'?'Hold the center button on a song for options.':'No songs. Select Add Files.'
   drawRows(view)
 }
@@ -654,6 +657,14 @@ function albumRow(album){
 }
 let download
 let offlineStatus=''
+const downloads={id:'downloads',title:'Downloads'}
+async function showDownloads(){
+  const origin=rows
+  if(window.caches){
+    try{await player.refreshOffline()}catch{message('Storage unavailable')}
+  }
+  if(origin===rows) await list(downloads)
+}
 function offlineRows(){
   const tracks=player.getTracks('all')
   const saved=tracks.filter(track=>player.isSaved(track))
@@ -666,10 +677,7 @@ function offlineRows(){
   }else if(pending.length){
     items.push(['Download All'+size,()=>downloadSongs(pending)])
   }
-  items.push(['Saved Songs · '+saved.length,()=>{
-    if(!saved.length) return message('No saved songs')
-    openPage('Saved Songs',saved.map(track=>songRow(track,saved)))
-  }])
+  items.push(['Saved Songs · '+saved.length,showDownloads])
   if(!download && player.savedUrls.size){
     items.push(['Clear Downloads',()=>openPage('Clear Downloads?',[
       ['Cancel',back],
@@ -750,6 +758,7 @@ function music(){
     ])],
     ['Artists',()=>openPage('Artists',artists().map(folder))],
     ['Albums',()=>openPage('Albums',albums().map(albumRow))],
+    ['Downloads',showDownloads],
     ['Offline',offlineMenu],
     ['Search',()=>{query='';openPage('Search');$('#query').focus({preventScroll:true})}]
   ])
@@ -962,7 +971,7 @@ player.onStateChange(event=>{
   }
   state=event
   $('#status').textContent=event.playing?'▶︎':'Ⅱ'
-  if(event.type==='error') message(navigator.onLine?'Playback failed':'Offline · Open Saved Songs')
+  if(event.type==='error') message(navigator.onLine?'Playback failed':'Music → Downloads')
   if(event.type==='trackChanged' && page==='now'){
     switchSong()
   }

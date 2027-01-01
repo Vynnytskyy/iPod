@@ -145,6 +145,7 @@ export class LocalAdapter {
     this.saveMixes()
   }
   getTracks(id){
+    if(id==='downloads') return this.tracks.filter(track=>this.isSaved(track))
     if(id.startsWith('mix:')){
       const songs=new Map(this.tracks.map(t=>[t.id,t]))
       return this.mixes.find(m=>m.id===id)?.ids.map(key=>songs.get(key)).filter(Boolean)||[]
