@@ -134,7 +134,7 @@ header i,#status{flex:none}
 #view:not(.split) button.album.song::after{display:block}
 #view button.album.song b::before{display:none}
 article{container-type:size;gap:7%;padding:4% 5% 2%;background:linear-gradient(#f1f3f6,white 16%,white 90%,#fafbfc)}
-article img{width:min(44cqw,96cqh);height:min(44cqw,96cqh);flex:none;aspect-ratio:1;object-fit:cover;transform:perspective(95cqw) rotateY(18deg);box-shadow:1px 1px 0 #30374788,4px 6px 10px -3px #18263866;-webkit-box-reflect:below 1px linear-gradient(transparent 84%,#0003)}
+article img{width:min(44cqw,96cqh);height:min(44cqw,96cqh);flex:none;aspect-ratio:1;object-fit:cover;transform:perspective(95cqw) rotateY(18deg);box-shadow:1px 1px 0 #30374788,4px 6px 10px -3px #18263866;-webkit-box-reflect:below 1px linear-gradient(transparent 81%,#0005)}
 aside{grid-template-columns:minmax(0,1fr);gap:.23em;font-weight:400;color:#494e55}
 aside strong{font-size:118%;color:#16191e}
 aside span,aside small{font-size:94%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
@@ -146,7 +146,7 @@ nav{outline:1px solid #24293226;outline-offset:-1px}
 #select{outline:1px solid #0002}
 #view.flow{position:relative;background:linear-gradient(#e2e4e7,white 25%,white 69%,#edf0f3 70%,white)}
 .rail{height:76%;perspective:135cqw}
-.rail img{width:auto;height:88%;max-width:46%;transition:transform .29s cubic-bezier(.22,.7,.32,1);-webkit-box-reflect:below 1px linear-gradient(transparent 70%,#0003)}
+.rail img{width:auto;height:88%;max-width:46%;transition:transform .29s cubic-bezier(.22,.7,.32,1);-webkit-box-reflect:below 1px linear-gradient(transparent 70%,#0005)}
 .flow label{display:block;position:relative;line-height:1.18;font-weight:400;text-shadow:0 1px white;padding:0 3%;white-space:pre;overflow:hidden;text-overflow:ellipsis}
 .flow label::first-line{font-weight:700;font-size:113%}
 .opened .front,.opened label{visibility:hidden}
@@ -170,3 +170,10 @@ nav{outline:1px solid #24293226;outline-offset:-1px}
 }
 
 #view.playing-page{position:relative;overflow:hidden}
+
+.volume-meter{
+  height:.65em;
+  margin:.35em 0 .55em;
+  background:linear-gradient(#fff5,transparent),linear-gradient(to right,#0795ef var(--level),#e2e4e9 0);
+  -webkit-box-reflect:below 1px linear-gradient(transparent 15%,#0004);
+}

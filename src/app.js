@@ -14,6 +14,12 @@ function message(text){
   const box=$('output')
   box.hidden=false
   box.textContent=text
+  if(text.startsWith('Volume ')){
+    const meter=document.createElement('div')
+    meter.className='volume-meter'
+    meter.style.setProperty('--level',Math.round(volume*100)+'%')
+    box.append(meter)
+  }
   clearTimeout(timeout)
   timeout=setTimeout(()=>box.hidden=true,2200)
 }
