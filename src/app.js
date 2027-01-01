@@ -795,4 +795,30 @@ if(media){
     try{media.setActionHandler(action,handler)}catch{}
   }
 }
+
+if(location.protocol==='https:' && window.orbitTracks){
+  const version=document.querySelector('meta[name="catalog-version"]')?.content
+  let checking=false
+  async function checkLibrary(){
+    if(checking || document.hidden || !navigator.onLine || page!=='home' || streaming || state?.playing || state?.time || gesture) return
+    checking=true
+    try{
+      const response=await fetch('./catalog-version.txt',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+      if(!response.ok) return
+      const latest=(await response.text()).trim()
+      if(sessionStorage.getItem('ipod.lastRefresh')===latest) return
+      if(/^[a-f0-9]{64}$/.test(latest) && latest!==version && page==='home' && !streaming && !state?.playing && !state?.time && !gesture && !document.hidden){
+        sessionStorage.setItem('ipod.lastRefresh',latest)
+        location.reload()
+      }
+    }catch{ /* Keep the offline library available until the next check. */ }
+    finally{checking=false}
+  }
+  if(version){
+    if(sessionStorage.getItem('ipod.lastRefresh')===version) sessionStorage.removeItem('ipod.lastRefresh')
+    document.addEventListener('visibilitychange',checkLibrary)
+    window.addEventListener('online',checkLibrary)
+    setInterval(checkLibrary,60000)
+  }
+}
 if(location.protocol!=='file:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js')

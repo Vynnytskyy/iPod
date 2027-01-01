@@ -1,37 +1,4 @@
 
-async function refreshCatalog(){
-  const saved=window.orbitTracks
-  if(location.hostname!=='mr-ace-w.github.io' || !saved) return saved
-  try{
-    const response=await fetch('https://api.github.com/repos/mr-Ace-w/iPod/git/trees/main?recursive=1',{signal:AbortSignal.timeout(6000)})
-    if(!response.ok) return saved
-    const {tree,truncated}=await response.json()
-    if(truncated || !Array.isArray(tree)) return saved
-    const files=new Map()
-    for(const entry of tree){
-      if(entry.type==='blob' && /^music\/.+\.(mp3|m4a|flac)$/i.test(entry.path)){
-        files.set(entry.path.slice(6),entry.sha)
-      }
-    }
-    const catalog=[]
-    const known=new Set()
-    for(const track of saved){
-      const path=decodeURIComponent(track.url.slice('/music/'.length))
-      if(!files.has(path)) continue
-      known.add(path)
-      catalog.push({...track,url:track.url+'?v='+files.get(path)})
-    }
-    for(const [id,sha] of files){
-      if(known.has(id)) continue
-      const parts=id.split('/')
-      const filename=parts.pop().replace(/\.[^.]+$/,'').split(/\s+[-–—]\s+/)
-      const url='/music/'+id.split('/').map(encodeURIComponent).join('/')+'?v='+sha
-      catalog.push({id,url,folder:parts.join('/')||'.',artist:parts[0]||filename[1]&&filename[0]||'Unknown Artist',title:filename.at(-1),cover:'idle.png',duration:0})
-    }
-    return catalog
-  }catch{ return saved }
-}
-
 export class LocalAdapter {
   name = 'Local Files'
   audio = new Audio()
@@ -49,7 +16,7 @@ export class LocalAdapter {
     if (window.orbitTracks || location.protocol !== 'file:') {
       const response = window.orbitTracks ? null : await fetch('/api/library', {cache:'no-store'})
       if (response && !response.ok) throw new Error('Library unavailable')
-      const tracks = window.orbitTracks ? await refreshCatalog() : await response.json()
+      const tracks = window.orbitTracks ? window.orbitTracks : await response.json()
       this.favorites.clear()
       for (const track of tracks) { if (track.cover === "512.png") track.cover = "idle.png" }
       this.tracks = tracks

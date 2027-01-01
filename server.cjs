@@ -152,6 +152,16 @@ if(process.argv.includes('--build-catalog') || process.argv.includes('--open')){
   const arg=process.argv.find(value=>value.startsWith('--catalog-out='))
   const output=arg ? arg.slice('--catalog-out='.length) : path.join(root,'library.js')
   fs.writeFileSync(output,'window.orbitTracks='+JSON.stringify(tracks)+';')
+  if(process.argv.includes('--pages')){
+    const revision = require('node:crypto').createHash('sha256').update(fs.readFileSync(output)).digest('hex')
+    const html = path.join(root,'index.html')
+    const markup = fs.readFileSync(html,'utf8')
+      .replace(/<meta name="catalog-version" content="[^"]*">/g,'')
+      .replace('<title>', '<meta name="catalog-version" content="'+revision+'"><title>')
+      .replace(/src="library[.]js(?:[?]v=[a-f0-9]+)?"/,'src="library.js?v='+revision+'"')
+    fs.writeFileSync(html,markup)
+    fs.writeFileSync(path.join(root,'catalog-version.txt'),revision)
+  }
   if(process.argv.includes('--build-catalog')) process.exit(0)
 }
 const server = http.createServer((req,res)=>{

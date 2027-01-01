@@ -18,7 +18,7 @@ jobs:
       - name: Test catalog
         run: node .github/catalog.test.cjs
       - name: Build catalog
-        run: node server.cjs --build-catalog
+        run: node server.cjs --build-catalog --pages
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
