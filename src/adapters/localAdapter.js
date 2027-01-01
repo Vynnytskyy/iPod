@@ -36,6 +36,7 @@ export class LocalAdapter {
   name = 'Local Files'
   audio = new Audio()
   listeners = new Set()
+  mixes = []
   favorites = new Set(['0'])
   tracks = ['Horizon','Aurora','After Rain'].map((title,i)=>({
     id:String(i), title, artist:'Silent demo', duration:185+i*17, cover:'idle.png'
@@ -57,7 +58,8 @@ export class LocalAdapter {
         this.tracks = [{id:'empty',title:'No music',artist:'Select Add Files',duration:0,cover:'idle.png'}]
       }
     }
-    const response=await fetch('./music/kai angel/tracks.json')
+    try{this.mixes=JSON.parse(localStorage.getItem('ipod.mixes')||'[]')}catch{}
+    try{this.favorites=new Set(JSON.parse(localStorage.getItem('ipod.favorites')||'[]'))}catch{}
     this.tracks=this.tracks.filter(t=>t.id!=='empty')
     try {
       const saved=await this.storage('readonly',store=>store.getAll())
@@ -100,6 +102,7 @@ export class LocalAdapter {
   }
   organize(){
     const artists=new Map()
+    const releases=new Map()
     for(const track of this.tracks){
       const parts=track.id.startsWith('import:') ? [] : track.id.split('/')
       const filename=(parts.pop()||track.title||'').replace(/\.(mp3|flac)$/i,'').split(/\s+[-–—]\s+/)
@@ -111,11 +114,24 @@ export class LocalAdapter {
       track.artistKey=key
       // Folder structure defines albums for disk tracks. Phone imports only have tags.
       if(track.id.startsWith('import:')){
-        track.album=this.clean(track.album).replace(/^mp3xa\.(fm|me)$/i,'')
+        track.release ??= track.album || ''
+        track.album=this.clean(track.release).replace(/^(?:https?:\/\/)?(?:www\.)?[\w-]+\.(fm|me|kz|ru|com|net)\/?$/i,'')
+        if(/\s[-–—]\s*single$/i.test(track.album)) track.album=''
       }else{
         track.album=folders.length>1 ? folders[1] : ''
       }
       track.title=this.clean(track.title) || filename.at(-1)
+      if(track.album){
+        const release=JSON.stringify([key,track.album.normalize('NFKC').toLowerCase().replace(/\s+/g,' ')])
+        if(!releases.has(release)) releases.set(release,[])
+        releases.get(release).push(track)
+      }
+    }
+    // Preserve explicit disk folders. Re-evaluate loose phone files on every import.
+    for(const group of releases.values()){
+      const disk=group.find(t=>!t.id.startsWith('import:'))
+      const album=disk?.album || (group.length>1 || group[0].total>1 ? group[0].album : '')
+      for(const track of group) track.album=album
     }
     for(const track of this.tracks) track.artist=artists.get(track.artistKey)
     const compare=(a,b)=>a.localeCompare(b,'en',{numeric:true,sensitivity:'base'})
@@ -134,11 +150,34 @@ export class LocalAdapter {
       }
     }
     for(const artist of artists.values()) artist.albums.sort((a,b)=>a.title.localeCompare(b.title))
-    return [...artists.values(),{id:'fav',title:'Favorites'},{id:'all',title:'All Songs'}]
+    return [...artists.values(),{id:'fav',title:'Favorites'},{id:'all',title:'All Songs'},...this.mixes]
+  }
+  saveMixes(){
+    localStorage.setItem('ipod.mixes',JSON.stringify(this.mixes))
+    this.emit('library')
+  }
+  addToMix(title,track){
+    let mix=this.mixes.find(m=>m.title.toLowerCase()===title.toLowerCase())
+    if(!mix){
+      mix={id:'mix:'+crypto.randomUUID(),title,ids:[]}
+      this.mixes.push(mix)
+    }
+    if(!mix.ids.includes(track.id)) mix.ids.push(track.id)
+    this.saveMixes()
+  }
+  removeFromMix(mix,track){
+    mix.ids=mix.ids.filter(id=>id!==track.id)
+    this.mixes=this.mixes.filter(m=>m.ids.length)
+    this.saveMixes()
   }
   getTracks(id){
+    if(id.startsWith('mix:')){
+      const songs=new Map(this.tracks.map(t=>[t.id,t]))
+      return this.mixes.find(m=>m.id===id)?.ids.map(key=>songs.get(key)).filter(Boolean)||[]
+    }
     if(id.startsWith('artist:')) return this.tracks.filter(t=>t.artistKey===id.slice(7))
     if(id.startsWith('[')) return this.tracks.filter(t=>JSON.stringify([t.artistKey,t.album])===id)
+      .sort((a,b)=>(a.disc||1)-(b.disc||1)||(a.number||0)-(b.number||0))
     return this.tracks.filter(t=>t.id!=='empty' && (id!=='fav'||this.favorites.has(t.id)))
   }
   async storage(mode,action){
@@ -169,7 +208,10 @@ export class LocalAdapter {
     this.tracks=this.tracks.filter(t=>t.id!==track.id)
     this.queue=this.queue.filter(t=>t.id!==track.id)
     if(!this.queue.length) this.queue=this.tracks
-    this.favorites.delete(track.id)
+    if(this.favorites.has(track.id)) this.toggleFavorite(track)
+    for(const mix of this.mixes) mix.ids=mix.ids.filter(id=>id!==track.id)
+    this.mixes=this.mixes.filter(m=>m.ids.length)
+    try{localStorage.setItem('ipod.mixes',JSON.stringify(this.mixes))}catch{}
     if(current){
       this.pause()
       this.audio.removeAttribute('src')
@@ -185,12 +227,13 @@ export class LocalAdapter {
   toggleFavorite(track){
     if(this.favorites.has(track.id)) this.favorites.delete(track.id)
     else this.favorites.add(track.id)
+    try{localStorage.setItem('ipod.favorites',JSON.stringify([...this.favorites]))}catch{}
   }
   importFiles(){
     const input = document.createElement('input')
     input.type='file'
     input.multiple=true
-    input.accept='.mp3,.flac,audio/mpeg,audio/flac'
+    input.accept='.mp3,.flac,.m4a,audio/mpeg,audio/flac,audio/mp4'
     input.onchange=async()=>{
       try {
         for(const file of input.files){
@@ -211,7 +254,10 @@ export class LocalAdapter {
               reader.readAsDataURL(picture)
             })
           }
-          const record={id,file,title:tags.title||title,artist:tags.artist||tags.albumartist||parts.join(' - ')||'Unknown Artist',album:tags.album,duration:0,cover}
+          const [number,total]=String(tags.track||'').split('/').map(Number)
+          const albumArtist=tags.albumartist||tags.TPE2?.data||tags.aART?.data
+          const record={id,file,title:tags.title||title,artist:(tags.album && typeof albumArtist==='string' && albumArtist)||tags.artist||parts.join(' - ')||'Unknown Artist',
+            added:Date.now(),album:tags.album,number,total,disc:parseInt(tags.disk||tags.TPOS?.data)||1,duration:0,cover}
           await this.storage('readwrite',store=>store.put(record))
           this.attach(record)
         }

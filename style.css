@@ -44,9 +44,9 @@ main{width:100%;height:100%;border-radius:0;box-shadow:none;padding:calc(env(saf
 nav{width:min(77%,39dvh);transform:translateY(2dvh)}
 section{border-color:#303033;border-radius:10px;font-size:4.25cqw}
 }
-.split{background:linear-gradient(90deg,white 50%,transparent 50%),var(--art) right center/50% auto no-repeat}
-#view.split button{width:50%;padding:0 2%;font-size:90%}
-.split b{white-space:normal}
+
+
+
 main section,main section * {pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none}
 body[data-color="Pink"] main{
   background:linear-gradient(110deg,#ffc1df,#d76d9a 26%,#b74f7a 66%,#f792bd);
@@ -78,17 +78,17 @@ nav,nav *{-webkit-user-select:none!important;user-select:none!important;-webkit-
 nav svg,nav path{pointer-events:none}
 main{position:relative}
 .shade main::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(#000b,transparent 10%)}
-#view.split button{height:14.2857%}
-.split.artwork{background:white;position:relative}
-.split.artwork::before{content:'';position:absolute;inset:0 0 0 50%;background:var(--art) right center/cover no-repeat;box-shadow:inset 8px 0 10px -9px #0008;animation:artIn .4s ease}
+
+
+
 @keyframes artIn{from{opacity:.25}}
 #view.flow{overflow:hidden;text-align:center;background:linear-gradient(#eee,white)}
 .rail{height:75%;display:grid;place-items:center;perspective:550px;position:relative}
 .rail img{position:absolute;width:39%;aspect-ratio:1;object-fit:cover;max-height:94%;transition:transform .32s ease;box-shadow:0 4px 8px #0003}
 .flow label{white-space:pre-line;font-size:83%}
-#view.flipped{margin:1% 7%;background:white;box-shadow:0 4px 16px #0004}
 
-#view.flipped{margin:0;box-shadow:none}
+
+
 #view button.song{height:20%;padding-left:0}
 #view button.song img{height:100%;width:auto;max-height:100%;object-fit:cover}
 
@@ -116,3 +116,50 @@ main{position:relative}
     min-height:0;
   }
 }
+/* The menu and its title share one raised edge. */
+section{grid-template-columns:minmax(0,1fr);isolation:isolate}
+header{min-width:0}
+#heading{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header i,#status{flex:none}
+#status{font-family:Arial,sans-serif;font-variant-emoji:text}
+.divided header{width:50%;padding:0 5%;position:relative;z-index:2}
+.divided i{width:17%;margin-left:7%}
+.divided::after{content:"";position:absolute;inset:0 auto 0 50%;width:10%;background:linear-gradient(90deg,#10162759,#10162716 48%,transparent);pointer-events:none;z-index:3}
+#view.split{overflow:hidden}
+#view.split::before{content:"";position:absolute;inset:0 0 0 50%;background:white var(--art) center/90% auto no-repeat;animation:artIn .32s ease}
+#view.split.artwork::before{background-size:cover;background-position:right center}
+#view.split button{width:50%;padding:0 2.6%;font-size:96%;height:14.2857%}
+#view.split button:not(.active)::after{visibility:hidden}
+#view.split b{letter-spacing:-.025em}
+#view:not(.split) button.album.song::after{display:block}
+#view button.album.song b::before{display:none}
+article{container-type:size;gap:7%;padding:4% 5% 2%;background:linear-gradient(#f1f3f6,white 16%,white 90%,#fafbfc)}
+article img{width:min(44cqw,96cqh);height:min(44cqw,96cqh);flex:none;aspect-ratio:1;object-fit:cover;transform:perspective(95cqw) rotateY(18deg);box-shadow:1px 1px 0 #30374788,4px 6px 10px -3px #18263866;-webkit-box-reflect:below 1px linear-gradient(transparent 84%,#0003)}
+aside{grid-template-columns:minmax(0,1fr);gap:.23em;font-weight:400;color:#494e55}
+aside strong{font-size:118%;color:#16191e}
+aside span,aside small{font-size:94%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+aside small:empty{display:none}
+#view #star{line-height:1;margin-top:.12em;font-size:110%}
+footer{background:linear-gradient(#fafbfc,white);height:24%;font-weight:600}
+#bar{box-shadow:inset 0 1px 3px #0003,0 1px 0 white;border:1px solid #8190a044}
+nav{outline:1px solid #24293226;outline-offset:-1px}
+#select{outline:1px solid #0002}
+#view.flow{position:relative;background:linear-gradient(#e2e4e7,white 25%,white 69%,#edf0f3 70%,white)}
+.rail{height:76%;perspective:135cqw}
+.rail img{width:auto;height:88%;max-width:46%;transition:transform .29s cubic-bezier(.22,.7,.32,1);-webkit-box-reflect:below 1px linear-gradient(transparent 70%,#0003)}
+.flow label{display:block;position:relative;line-height:1.18;font-weight:400;text-shadow:0 1px white;padding:0 3%;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.flow label::first-line{font-weight:700;font-size:113%}
+.opened .front,.opened label{visibility:hidden}
+.sleeve{position:absolute;inset:4% 15% 0;z-index:12;background:#fffffff7;box-shadow:0 3px 14px #10182255;text-align:left}
+.sleeve>div:first-child{height:19%;padding:2% 4%;background:linear-gradient(#74bee7,#297cba);color:white;font-size:86%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sleeve small{display:block;font-weight:400}
+.cuts,.matches{height:81%;overflow:hidden}
+#view .cuts button{font-size:82%;font-weight:500;padding:0 4%}
+#view .cuts button:not(.active)::after{visibility:hidden}
+#view.search{overflow:hidden}
+#query{display:block;width:100%;height:19%;border:0;border-bottom:1px solid #9eaab5;background:linear-gradient(#edf2f6,white);padding:0 3%;font:16px Arial;outline:none;user-select:text;-webkit-user-select:text}
+.matches{color:#222}
+#view .matches button{height:25%}
+@media(prefers-reduced-motion:reduce){.rail img{transition:none}}
+.rail{container-type:size}
+.rail img{width:min(42cqw,88cqh);height:min(42cqw,88cqh)}

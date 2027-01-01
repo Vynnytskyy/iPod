@@ -11,6 +11,7 @@ function playerAdapter(source) {
   return source
 }
 
+
 async function refreshCatalog(){
   const saved=window.orbitTracks
   if(location.hostname!=='mr-ace-w.github.io' || !saved) return saved
@@ -48,6 +49,7 @@ class LocalAdapter {
   name = 'Local Files'
   audio = new Audio()
   listeners = new Set()
+  mixes = []
   favorites = new Set(['0'])
   tracks = ['Horizon','Aurora','After Rain'].map((title,i)=>({
     id:String(i), title, artist:'Silent demo', duration:185+i*17, cover:'idle.png'
@@ -69,7 +71,8 @@ class LocalAdapter {
         this.tracks = [{id:'empty',title:'No music',artist:'Select Add Files',duration:0,cover:'idle.png'}]
       }
     }
-    const response=await fetch('./music/kai angel/tracks.json')
+    try{this.mixes=JSON.parse(localStorage.getItem('ipod.mixes')||'[]')}catch{}
+    try{this.favorites=new Set(JSON.parse(localStorage.getItem('ipod.favorites')||'[]'))}catch{}
     this.tracks=this.tracks.filter(t=>t.id!=='empty')
     try {
       const saved=await this.storage('readonly',store=>store.getAll())
@@ -103,6 +106,7 @@ class LocalAdapter {
     for(const callback of this.listeners)
       callback({type,track:this.track,time:this.time,duration:this.track.duration,playing:this.playing})
   }
+
   clean(value){
     return (value || '').replace(/\[[^\]]*\]/g,'').trim()
   }
@@ -111,6 +115,7 @@ class LocalAdapter {
   }
   organize(){
     const artists=new Map()
+    const releases=new Map()
     for(const track of this.tracks){
       const parts=track.id.startsWith('import:') ? [] : track.id.split('/')
       const filename=(parts.pop()||track.title||'').replace(/\.(mp3|flac)$/i,'').split(/\s+[-–—]\s+/)
@@ -122,11 +127,24 @@ class LocalAdapter {
       track.artistKey=key
       // Folder structure defines albums for disk tracks. Phone imports only have tags.
       if(track.id.startsWith('import:')){
-        track.album=this.clean(track.album).replace(/^mp3xa\.(fm|me)$/i,'')
+        track.release ??= track.album || ''
+        track.album=this.clean(track.release).replace(/^(?:https?:\/\/)?(?:www\.)?[\w-]+\.(fm|me|kz|ru|com|net)\/?$/i,'')
+        if(/\s[-–—]\s*single$/i.test(track.album)) track.album=''
       }else{
         track.album=folders.length>1 ? folders[1] : ''
       }
       track.title=this.clean(track.title) || filename.at(-1)
+      if(track.album){
+        const release=JSON.stringify([key,track.album.normalize('NFKC').toLowerCase().replace(/\s+/g,' ')])
+        if(!releases.has(release)) releases.set(release,[])
+        releases.get(release).push(track)
+      }
+    }
+    // Preserve explicit disk folders. Re-evaluate loose phone files on every import.
+    for(const group of releases.values()){
+      const disk=group.find(t=>!t.id.startsWith('import:'))
+      const album=disk?.album || (group.length>1 || group[0].total>1 ? group[0].album : '')
+      for(const track of group) track.album=album
     }
     for(const track of this.tracks) track.artist=artists.get(track.artistKey)
     const compare=(a,b)=>a.localeCompare(b,'en',{numeric:true,sensitivity:'base'})
@@ -145,11 +163,34 @@ class LocalAdapter {
       }
     }
     for(const artist of artists.values()) artist.albums.sort((a,b)=>a.title.localeCompare(b.title))
-    return [...artists.values(),{id:'fav',title:'Favorites'},{id:'all',title:'All Songs'}]
+    return [...artists.values(),{id:'fav',title:'Favorites'},{id:'all',title:'All Songs'},...this.mixes]
+  }
+  saveMixes(){
+    localStorage.setItem('ipod.mixes',JSON.stringify(this.mixes))
+    this.emit('library')
+  }
+  addToMix(title,track){
+    let mix=this.mixes.find(m=>m.title.toLowerCase()===title.toLowerCase())
+    if(!mix){
+      mix={id:'mix:'+crypto.randomUUID(),title,ids:[]}
+      this.mixes.push(mix)
+    }
+    if(!mix.ids.includes(track.id)) mix.ids.push(track.id)
+    this.saveMixes()
+  }
+  removeFromMix(mix,track){
+    mix.ids=mix.ids.filter(id=>id!==track.id)
+    this.mixes=this.mixes.filter(m=>m.ids.length)
+    this.saveMixes()
   }
   getTracks(id){
+    if(id.startsWith('mix:')){
+      const songs=new Map(this.tracks.map(t=>[t.id,t]))
+      return this.mixes.find(m=>m.id===id)?.ids.map(key=>songs.get(key)).filter(Boolean)||[]
+    }
     if(id.startsWith('artist:')) return this.tracks.filter(t=>t.artistKey===id.slice(7))
     if(id.startsWith('[')) return this.tracks.filter(t=>JSON.stringify([t.artistKey,t.album])===id)
+      .sort((a,b)=>(a.disc||1)-(b.disc||1)||(a.number||0)-(b.number||0))
     return this.tracks.filter(t=>t.id!=='empty' && (id!=='fav'||this.favorites.has(t.id)))
   }
   async storage(mode,action){
@@ -180,7 +221,10 @@ class LocalAdapter {
     this.tracks=this.tracks.filter(t=>t.id!==track.id)
     this.queue=this.queue.filter(t=>t.id!==track.id)
     if(!this.queue.length) this.queue=this.tracks
-    this.favorites.delete(track.id)
+    if(this.favorites.has(track.id)) this.toggleFavorite(track)
+    for(const mix of this.mixes) mix.ids=mix.ids.filter(id=>id!==track.id)
+    this.mixes=this.mixes.filter(m=>m.ids.length)
+    try{localStorage.setItem('ipod.mixes',JSON.stringify(this.mixes))}catch{}
     if(current){
       this.pause()
       this.audio.removeAttribute('src')
@@ -196,12 +240,13 @@ class LocalAdapter {
   toggleFavorite(track){
     if(this.favorites.has(track.id)) this.favorites.delete(track.id)
     else this.favorites.add(track.id)
+    try{localStorage.setItem('ipod.favorites',JSON.stringify([...this.favorites]))}catch{}
   }
   importFiles(){
     const input = document.createElement('input')
     input.type='file'
     input.multiple=true
-    input.accept='.mp3,.flac,audio/mpeg,audio/flac'
+    input.accept='.mp3,.flac,.m4a,audio/mpeg,audio/flac,audio/mp4'
     input.onchange=async()=>{
       try {
         for(const file of input.files){
@@ -222,7 +267,10 @@ class LocalAdapter {
               reader.readAsDataURL(picture)
             })
           }
-          const record={id,file,title:tags.title||title,artist:tags.artist||tags.albumartist||parts.join(' - ')||'Unknown Artist',album:tags.album,duration:0,cover}
+          const [number,total]=String(tags.track||'').split('/').map(Number)
+          const albumArtist=tags.albumartist||tags.TPE2?.data||tags.aART?.data
+          const record={id,file,title:tags.title||title,artist:(tags.album && typeof albumArtist==='string' && albumArtist)||tags.artist||parts.join(' - ')||'Unknown Artist',
+            added:Date.now(),album:tags.album,number,total,disc:parseInt(tags.disk||tags.TPOS?.data)||1,duration:0,cover}
           await this.storage('readwrite',store=>store.put(record))
           this.attach(record)
         }
@@ -285,6 +333,7 @@ class LocalAdapter {
   setVolume(value){this.audio.volume=Math.max(0,Math.min(1,value))}
 }
 
+
 const player=playerAdapter(new LocalAdapter())
 const $=selector=>document.querySelector(selector)
 const view=$('#view')
@@ -311,26 +360,35 @@ function progress(){
   $('#elapsed').textContent=clock(time)
   $('#left').textContent='−'+clock(Math.max(0,duration-time))
 }
+let query='', results, flipBack=false
+const splitPage=()=>page==='home'||page==='Music'
 function render(){
+  results=null
+  view.getAnimations().forEach(animation=>animation.cancel())
+  $('section').classList.toggle('divided',splitPage())
+  view.classList.toggle('search',page==='Search')
   view.inert=true
-  view.classList.remove('split')
+  view.classList.remove('split','opened')
   view.replaceChildren()
   view.scrollTop=0
   view.classList.toggle('flow',page==='Cover Flow')
-  view.classList.toggle('flipped',stack.at(-1)?.page==='Cover Flow')
+  const parent=stack.at(-1)
+  const flipped=parent?.page==='Cover Flow' && page!=='now' && parent.rows[parent.index][4]
   if(page==='Cover Flow'){
     $('#heading').textContent=page
-    drawFlow()
+    drawFlow(rows,index)
+    if(flipBack){albumPanel(flipBack,true);flipBack=false}
     return
   }
-  $('#heading').textContent=page==='home'?'Ipod':page
+  $('#heading').textContent=page==='home'?'iPod':page.title||page
   if(page==='now'){
     $('#heading').textContent='Now Playing'
-    view.innerHTML='<article><img alt=""><aside><strong></strong><span></span><button id="star"></button></aside></article><footer><span id="elapsed"></span><input id="bar" type="range" aria-label="Position"><span id="left"></span></footer>'
+    view.innerHTML='<article><img alt=""><aside><strong></strong><span></span><small></small><button id="star"></button></aside></article><footer><span id="elapsed"></span><input id="bar" type="range" aria-label="Position"><span id="left"></span></footer>'
     const track=state.track
-    $('img').src=track.cover||'idle.png'
+    $('article img').src=track.cover||'idle.png'
     $('strong').textContent=track.title
     $('aside span').textContent=track.artist
+    $('aside small').textContent=track.album||''
     const star=$('#star')
     star.hidden=streaming||!player.toggleFavorite
     star.textContent=favorites.some(t=>t.id===track.id)?'★':'☆'
@@ -344,10 +402,21 @@ function render(){
     progress()
     return
   }
-  if(page==='home') updateArt()
-  view.classList.toggle('split',page==='home')
+  if(flipped){
+    view.classList.add('flow')
+    $('#heading').textContent='Cover Flow'
+    drawFlow(parent.rows,parent.index)
+    albumPanel({rows,index})
+    return
+  }
+  if(page==='Search') return searchView()
+  if(splitPage()) updateArt()
+  view.classList.toggle('split',splitPage())
   index=Math.max(0,Math.min(index,rows.length-1))
-  if(!rows.length) view.textContent=page==='Favorites'?'Hold the center button on a song for options.':'No songs. Select Add Files.'
+  if(!rows.length) view.textContent=page.title==='Favorites'?'Hold the center button on a song for options.':'No songs. Select Add Files.'
+  drawRows(view)
+}
+function drawRows(container){
   rows.forEach(([label,action],i)=>{
     const button=document.createElement('button')
     const title=document.createElement('b')
@@ -366,64 +435,74 @@ function render(){
     }
     button.append(title)
     button.onclick=()=>{index=i;action()}
-    view.append(button)
+    container.append(button)
   })
   highlight()
 }
 function highlight(){
   if(page==='Cover Flow') return positionFlow()
-  Array.from(view.children).forEach((button,i)=>button.classList.toggle('active',index===i))
-  view.children[index]?.scrollIntoView({block:'nearest'})
+  const container=results||view
+  Array.from(container.children).forEach((button,i)=>button.classList.toggle('active',index===i))
+  const active=container.children[index]
+  if(active){
+    const y=active.getBoundingClientRect().top-container.getBoundingClientRect().top
+    if(y<0) container.scrollTop+=y
+    else if(y+active.offsetHeight>container.clientHeight) container.scrollTop+=y+active.offsetHeight-container.clientHeight
+  }
 }
 function openPage(name,items=[]){
   stack.push({page,index,rows})
-  if(page!=='Cover Flow' && name!=='now') view.animate?.([{transform:'translateX(70%)'},{transform:'translateX(0)'}],240)
+  if(name==='now') seekMode=false
   const flip=page==='Cover Flow'
   page=name
   rows=items
   index=name==='Volume'?10-Math.round(volume*10):0
   render()
-  if(flip) view.animate([{transform:'perspective(600px) rotateY(90deg) scale(.64)'},{transform:'perspective(600px) rotateY(0) scale(1)'}],{duration:230,easing:'ease-out'})
+  if(!flip && name!=='now' && name!=='Search') view.animate([{transform:'translateX(85%)'},{transform:'none'}],{duration:230,easing:'ease-out'})
   if(name==='now') animateSong(1)
 }
 function animateSong(direction){
   const art=view.querySelector('article img')
-  art?.animate([{transform:'perspective(500px) translateX('+(direction*75)+'%) rotateY('+(direction*64)+'deg)',opacity:.3},{transform:'translateX(0)',opacity:1}],{duration:310,easing:'ease-out'})
+  art?.animate([{transform:'perspective(500px) translateX('+(direction*75)+'%) rotateY('+(direction*64)+'deg)',opacity:.3},{transform:getComputedStyle(art).transform,opacity:1}],{duration:310,easing:'ease-out'})
   view.querySelector('aside')?.animate([{opacity:0},{opacity:1}],300)
 }
 function back(){
+  if(page==='Search') $('#query').blur()
   if(!stack.length) return
-  view.animate?.([{transform:'translateX(-70%)'},{transform:'translateX(0)'}],240)
+  if(results?.classList.contains('cuts')) flipBack={rows,index}
   const previous=stack.pop()
   page=previous.page
   rows=previous.rows
   index=previous.index
   if(previous.playlist) list(previous.playlist,true)
   else render()
+  if(page!=='Cover Flow' && !results) view.animate([{transform:'translateX(-70%)'},{transform:'none'}],{duration:210,easing:'ease-out'})
 }
 async function playPlaylist(playlist){
   const tracks=await player.getTracks(playlist.id)
-  if(!tracks.length){message('No tracks');return}
-  await list(playlist)
-  const first=rows.find(row=>row[3]?.id===tracks[0].id)
-  if(first) await first[1]()
-  else await rows.find(row=>row[4])[2]()
+  if(!tracks.length) return message('No tracks')
+  return songRow(tracks[0],tracks)[1]()
+}
+function songRow(track,queue,playlist){
+  const play=async()=>{
+    leaveSpotify()
+    await player.loadTrack(track,queue)
+    openPage('now')
+    if(playlist) stack.at(-1).playlist=playlist
+    await player.play()
+  }
+  return [track.title,play,play,track]
+}
+function folder(p){
+  return [p.title,()=>list(p),()=>playPlaylist(p),null,true]
 }
 async function list(playlist,restore=false){
   const tracks=await player.getTracks(playlist.id)
-  const albums=(playlist.albums||[]).map(album=>[album.title,()=>list(album),()=>playPlaylist(album),null,true])
+  const albums=(playlist.albums||[]).map(folder)
   const singles=playlist.albums ? tracks.filter(track=>!track.album) : tracks
-  const songs=singles.map(track=>[track.title,async()=>{
-    leaveSpotify()
-    await player.loadTrack(track,tracks)
-    openPage('now')
-    stack.at(-1).playlist=playlist
-    await player.play()
-  }])
-  songs.forEach((item,i)=>item.push(item[1],singles[i]))
-  const items=[...albums,...songs]
+  const items=[...albums,...singles.map(track=>songRow(track,tracks,playlist))]
   if(restore){rows=items;render()}
-  else openPage(playlist.title,items)
+  else openPage(playlist,items)
 }
 
 
@@ -459,7 +538,7 @@ async function spotifyCards(){
     const title=single?songs[0].name:album.name
     const artist=(single?songs[0].artists:album.artists).map(a=>a.name).join(', ')
     const play=()=>startSpotify(queue[0],queue)
-    const browse=()=>openPage(title,songs.map(song=>{
+    const browse=()=>openPage({title},songs.map(song=>{
       const launch=()=>startSpotify(song.uri,queue)
       return [song.name,launch,launch,{id:song.uri,artist:song.artists.map(a=>a.name).join(', '),cover:art}]
     }))
@@ -475,15 +554,7 @@ async function showFlow(){
   const cards=albums.map(album=>{
     const tracks=player.getTracks(album.id)
     const art=tracks.find(t=>t.cover && t.cover!=='idle.png')?.cover||'idle.png'
-    const reveal=async()=>{
-      const card=view.querySelector('.rail')?.children[index]
-      if(!card)return
-      const turn=card.animate([{transform:'rotateY(0)'},{transform:'rotateY(-90deg)'}],{duration:180,easing:'ease-in',fill:'forwards'})
-      await turn.finished
-      if(page==='Cover Flow' && rows[index]?.[0]===album.title && card.isConnected) await list(album)
-      turn.cancel()
-    }
-    return [album.title,reveal,()=>playPlaylist(album),null,false,{art,artist:album.artist}]
+    return [album.title,()=>list(album),()=>playPlaylist(album),null,true,{art,artist:album.artist}]
   })
   for(const song of singles){
     const play=async()=>{
@@ -509,26 +580,80 @@ async function showFlow(){
   cards.sort((a,b)=>Number(b[4])-Number(a[4]))
   openPage('Cover Flow',cards)
 }
-function drawFlow(){
+function drawFlow(cards,position){
   const rail=document.createElement('div')
   rail.className='rail'
-  for(const row of rows){
-    const image=new Image()
-    image.src=row[5].art
-    rail.append(image)
-  }
   view.append(rail,document.createElement('label'))
-  positionFlow()
+  positionFlow(cards,position)
 }
-function positionFlow(){
+function positionFlow(cards=rows,position=index){
   const rail=view.firstElementChild
-  Array.from(rail.children).forEach((card,i)=>{
-    const delta=i-index
+  // Keep only the visible strip decoded, even for large Spotify libraries.
+  const existing=new Map(Array.from(rail.children,img=>[+img.dataset.index,img]))
+  for(let i=Math.max(0,position-5);i<=Math.min(cards.length-1,position+5);i++){
+    const card=existing.get(i)||new Image()
+    existing.delete(i)
+    if(!card.parentNode){
+      card.dataset.index=i
+      card.src=cards[i][5].art
+      rail.append(card)
+    }
+    const delta=i-position
     const side=Math.sign(delta)
-    card.style.zIndex=1000-Math.abs(delta)
-    card.style.transform='translateX('+ (side*72+delta*22)+'%) rotateY('+(-side*56)+'deg) scale('+(delta ? .86 : 1)+')'
-  })
-  view.lastElementChild.textContent=rows[index][0]+'\n'+rows[index][5].artist
+    card.classList.toggle('front',!side)
+    card.style.zIndex=10-Math.abs(delta)
+    card.style.transform='translateX('+(side*52+delta*16)+'%) rotateY('+(-side*58)+'deg) scale('+(delta ? .86 : 1)+')'
+  }
+  for(const card of existing.values()) card.remove()
+  view.querySelector('label').textContent=cards[position][0]+'\n'+cards[position][5].artist
+}
+function albumPanel(selection,reverse=false){
+  const panel=document.createElement('div')
+  panel.className='sleeve'
+  const header=document.createElement('div')
+  const artist=document.createElement('small')
+  const album=reverse?rows[index]:stack.at(-1).rows[stack.at(-1).index]
+  artist.textContent=album[5].artist
+  header.append(album[0],artist)
+  const cuts=document.createElement('div')
+  cuts.className='cuts'
+  for(const [title] of selection.rows){
+    const button=document.createElement('button')
+    const b=document.createElement('b')
+    b.textContent=title
+    button.append(b)
+    cuts.append(button)
+  }
+  panel.append(header,cuts)
+  view.append(panel)
+  results=cuts
+  if(reverse){
+    cuts.children[selection.index]?.classList.add('active')
+    cuts.scrollTop=Math.max(0,selection.index-5)*cuts.clientHeight/6
+    results=null
+  }else highlight()
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if(reverse) panel.remove()
+    else view.classList.add('opened')
+    return
+  }
+  const options={duration:370,easing:'cubic-bezier(.35,.05,.25,1)',direction:reverse?'reverse':'normal',fill:'both'}
+  const frontTurn=view.querySelector('.front').animate([
+    {transform:'rotateY(0deg)'},{transform:'rotateY(-90deg)',offset:.5,opacity:1},
+    {transform:'rotateY(-90deg)',opacity:0}
+  ],options)
+  const fade=view.querySelector('label').animate([{opacity:1},{opacity:0}],options)
+  const turn=panel.animate([
+    {transform:'perspective(600px) rotateY(90deg) scale(.6)',opacity:0},
+    {transform:'perspective(600px) rotateY(90deg) scale(.68)',opacity:1,offset:.5},
+    {transform:'perspective(600px) rotateY(0) scale(1)',opacity:1}
+  ],options)
+  if(reverse) turn.onfinish=()=>{
+    if(!panel.isConnected) return
+    panel.remove()
+    frontTurn.cancel()
+    fade.cancel()
+  }
 }
 function toggleShade(){
   const enabled=document.documentElement.classList.toggle('shade')
@@ -578,7 +703,7 @@ function prepareSpotify(){
   if(deviceReady) return deviceReady
   deviceReady=new Promise((resolve,reject)=>{
     function start(){
-      spotifyDevice=new Spotify.Player({name:'Ipod',getOAuthToken:callback=>{
+      spotifyDevice=new Spotify.Player({name:'iPod',getOAuthToken:callback=>{
         const session=JSON.parse(sessionStorage.getItem(spotifyKey))
         if(session && session.expires>Date.now()) callback(session.access)
         else message('Reconnect Spotify')
@@ -612,11 +737,11 @@ function syncSpotify(snapshot){
   if(!snapshot || !streaming) return
   const song=snapshot.track_window.current_track
   const changed=state.track.id!==song.uri
-  const track=changed?{id:song.uri,title:song.name,artist:song.artists.map(a=>a.name).join(', '),cover:song.album.images[0]?.url||'idle.png'}:state.track
+  const track=changed?{id:song.uri,title:song.name,artist:song.artists.map(a=>a.name).join(', '),album:song.album.name,cover:song.album.images[0]?.url||'idle.png'}:state.track
   state={track,playing:!snapshot.paused,time:snapshot.position/1000,duration:snapshot.duration/1000}
-  $('#status').textContent=state.playing?'▶':'Ⅱ'
+  $('#status').textContent=state.playing?'▶︎':'Ⅱ'
   if(page==='now' && changed) render()
-  if(page==='home') updateArt()
+  if(splitPage()) updateArt()
   progress()
 }
 setInterval(()=>{
@@ -747,15 +872,87 @@ async function finishSpotify(){
   }catch{message('Spotify connection failed')}
 }
 
+const artists=()=>playlists.filter(p=>p.id.startsWith('artist:'))
+const albums=()=>artists().flatMap(p=>p.albums.map(a=>({...a,artist:p.title})))
+  .sort((a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true}))
+function albumRow(album){
+  const row=folder(album)
+  row[3]={artist:album.artist,cover:player.getTracks(album.id).find(t=>t.cover && t.cover!=='idle.png')?.cover}
+  return row
+}
+function music(){
+  openPage('Music',[
+    ['Cover Flow',showFlow],
+    ['Playlists',()=>openPage('Playlists',[
+      ...playlists.filter(p=>!p.id.startsWith('artist:')).map(folder),
+      ['Recently Added',()=>recent()],
+      ['Shuffle Songs',shuffle],
+      ['Spotify · Liked Songs',()=>likedSongs()]
+    ])],
+    ['Artists',()=>openPage('Artists',artists().map(folder))],
+    ['Albums',()=>openPage('Albums',albums().map(albumRow))],
+    ['Search',()=>{query='';openPage('Search');$('#query').focus({preventScroll:true})}]
+  ])
+}
+function recent(){
+  const tracks=player.getTracks('all').filter(t=>t.id.startsWith('import:')).sort((a,b)=>(b.added||0)-(a.added||0))
+  openPage('Recently Added',tracks.map(t=>songRow(t,tracks)))
+}
+function shuffle(){
+  const tracks=[...player.getTracks('all')]
+  if(!tracks.length) return message('No music')
+  for(let i=tracks.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1))
+    ;[tracks[i],tracks[j]]=[tracks[j],tracks[i]]
+  }
+  songRow(tracks[0],tracks)[1]()
+}
+function searchView(){
+  view.inert=false
+  const input=document.createElement('input')
+  input.type='search'
+  input.id='query'
+  input.placeholder='Song, artist or album'
+  input.setAttribute('aria-label',input.placeholder)
+  input.enterKeyHint='done'
+  input.value=query
+  results=document.createElement('div')
+  results.className='matches'
+  results.inert=true
+  view.append(input,results)
+  const normalize=value=>value.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+  const songs=player.getTracks('all')
+  const entries=[
+    ...artists().map(p=>[p.title,'',()=>folder(p)]),
+    ...albums().map(p=>[p.title,p.artist,()=>albumRow(p)]),
+    ...songs.map(t=>[t.title,t.artist+' '+(t.album||''),queue=>songRow(t,queue),t])
+  ].map(([label,extra,row,song])=>({name:normalize(label),text:normalize(label+' '+extra),row,song}))
+  function find(){
+    query=input.value
+    const q=normalize(query)
+    const words=query.split(/\s+/).map(normalize).filter(Boolean)
+    const rank=e=>e.name===q?0:e.name.startsWith(q)?1:e.name.includes(q)?2:3
+    const hits=q?entries.filter(e=>e.text.includes(q)||words.every(w=>e.text.includes(w))).sort((a,b)=>rank(a)-rank(b)):[]
+    const queue=hits.map(e=>e.song).filter(Boolean)
+    rows=hits.map(e=>e.row(queue))
+    results.replaceChildren()
+    results.scrollTop=0
+    if(!rows.length) results.textContent=q?'No matches':'Press Select to type'
+    else drawRows(results)
+  }
+  input.oninput=()=>{index=0;find()}
+  input.onkeydown=e=>{
+    if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();input.blur()}
+  }
+  find()
+}
 function home(){
   stack.length=0
   page='home'
   index=0
-  rows=[['Music',()=>openPage('Music',playlists.filter(p=>p.id.startsWith('artist:')).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]))],
+  rows=[['Music',music],
     ['Spotify',()=>openPage('Spotify',[['Liked Songs',()=>likedSongs()]])],
-    ['Cover Flow',showFlow],
     ['Now Playing',()=>openPage('now'),()=>toggleSource()],
-    ...playlists.filter(p=>['fav','all'].includes(p.id)).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]),
     ...(player.importFiles?[['Add Files',()=>player.importFiles()]]:[]),
     ['Settings',()=>openPage('Settings',[
       ['Source · '+player.name,()=>player.importFiles ? player.importFiles() : message(player.name)],
@@ -777,6 +974,7 @@ function volumeRows(){
   }])
 }
 function rotate(step){
+  if(page==='Search') $('#query').blur()
   if(page==='now'){
     if(seekMode && streaming) spotifyDevice.seek(Math.max(0,Math.min(state.duration,state.time+step*5))*1000)
     else if(seekMode) player.seek(state.time+step*5)
@@ -793,15 +991,27 @@ function rotate(step){
   }
 }
 function select(){
+  if(page==='Search' && !rows.length) return $('#query').focus({preventScroll:true})
   if(page==='now'){
     seekMode=!seekMode
     message(seekMode?'Seek':'Volume')
   }
   else rows[index]?.[1]()
 }
-let holdTimer
+let holdTimer, suppressClick=false
 async function trackOptions(track){
+  const mix=page.ids?page:null
+  const add=title=>{
+    if(!title) return
+    try{player.addToMix(title,track);message('Added to '+title)}
+    catch{message('Cannot save playlist')}
+  }
   openPage('Track Options',[
+    ...(player.addToMix?[['Add to Playlist',()=>openPage('Add to Playlist',[
+      ['New Playlist',()=>add(prompt('Playlist name')?.trim())],
+      ...playlists.filter(p=>p.ids).map(p=>[p.title,()=>add(p.title)])
+    ])]]:[]),
+    ...(mix?[['Remove from Playlist',()=>player.removeFromMix(mix,track)]]:[]),
     ['Toggle Favorite',async()=>{
       await player.toggleFavorite(track)
       favorites=await player.getTracks('fav')
@@ -817,10 +1027,11 @@ async function trackOptions(track){
 wheel.onselectstart=wheel.oncontextmenu=wheel.ondragstart=e=>e.preventDefault()
 wheel.onpointerdown=e=>{
   if(!e.isPrimary) return
+  suppressClick=false
 
   clearTimeout(holdTimer)
   const track=page==='now'?state.track:rows[index]?.[3]
-  if(e.target.closest('#select') && track && !track.id.startsWith('spotify:') && track.id!=='empty'){
+  if(e.target.closest('#select') && track?.id && !track.id.startsWith('spotify:') && track.id!=='empty'){
     holdTimer=setTimeout(()=>{
       if(!gesture) return
       gesture.moved=true
@@ -849,14 +1060,16 @@ wheel.onpointermove=e=>{
 wheel.onpointercancel=()=>{clearTimeout(holdTimer);gesture=null}
 wheel.onpointerup=()=>{
   clearTimeout(holdTimer)
-  if(gesture?.moved){
-    wheel.addEventListener('click',event=>{
-      event.preventDefault()
-      event.stopImmediatePropagation()
-    },{capture:true,once:true})
-  }
+  suppressClick=!!gesture?.moved
   gesture=null
 }
+wheel.addEventListener('click',event=>{
+  if(suppressClick && event.detail){
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  suppressClick=false
+},true)
 async function playHighlighted(){
   if(page==='now' || !rows?.length || !rows[index]) return toggleSource()
   if(rows[index][2]) return rows[index][2]()
@@ -868,7 +1081,7 @@ function skipSong(direction){
   slideDirection=direction
   return direction<0 ? player.prev() : player.next()
 }
-const controls={menu:back,prev:()=>skipSong(-1),next:()=>skipSong(1),toggle:playHighlighted,select}
+const controls={menu:back,prev:()=>page==='Search'?$('#query').focus({preventScroll:true}):skipSong(-1),next:()=>skipSong(1),toggle:playHighlighted,select}
 $('#select').oncontextmenu=e=>{
   e.preventDefault()
 }
@@ -880,18 +1093,13 @@ function updateArt(){
 }
 player.onStateChange(event=>{
   if(streaming && event.type!=='library') return
-  if(page==='home' && (state?.playing!==event.playing || state?.track!==event.track)){
+  if(event.type==='library'){playlists=player.getPlaylists();favorites=player.getTracks('fav');home();return}
+  if(splitPage() && (state?.playing!==event.playing || state?.track!==event.track)){
     state=event
     updateArt()
   }
   state=event
-  $('#status').textContent=event.playing?'▶':'Ⅱ'
-  if(event.type==='library'){
-    playlists=player.getPlaylists()
-    favorites=player.getTracks('fav')
-    home()
-    return
-  }
+  $('#status').textContent=event.playing?'▶︎':'Ⅱ'
   if(event.type==='error') message('Playback failed')
   if(event.type==='trackChanged' && page==='now'){
     render()
@@ -921,6 +1129,6 @@ if(media){
     try{media.setActionHandler(action,handler)}catch{}
   }
 }
-if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js')
+if(location.protocol!=='file:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js')
 
 })().catch(error=>{console.error(error);document.querySelector("#view").textContent="Library unavailable"})

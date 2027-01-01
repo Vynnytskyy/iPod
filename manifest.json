@@ -1,6 +1,6 @@
 {
-  "name": "Ipod",
-  "short_name": "Ipod",
+  "name": "iPod",
+  "short_name": "iPod",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#ccd0d5",
