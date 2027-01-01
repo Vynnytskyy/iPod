@@ -94,3 +94,10 @@ main{position:relative}
 #view.flipped{margin:0;box-shadow:none}
 #view button.song{height:20%;padding-left:0}
 #view button.song img{height:100%;width:auto;max-height:100%;object-fit:cover}
+
+@media(max-width:600px) and (orientation:portrait){
+  html{min-height:100%;overflow:hidden;background:var(--finish) no-repeat;background-size:100% 100%}
+  body{position:fixed;inset:0;height:auto;padding:0}
+  body::before{content:'';position:fixed;inset:-2px;pointer-events:none;background:var(--finish);z-index:0}
+  main{z-index:1}
+}

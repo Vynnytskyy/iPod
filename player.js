@@ -297,7 +297,7 @@ function render(){
     $('strong').textContent=track.title
     $('aside span').textContent=track.artist
     const star=$('#star')
-    star.hidden=!player.toggleFavorite
+    star.hidden=streaming||!player.toggleFavorite
     star.textContent=favorites.some(t=>t.id===track.id)?'★':'☆'
     star.ariaLabel='Toggle favorite'
     star.onclick=async()=>{
@@ -379,6 +379,7 @@ async function list(playlist,restore=false){
   const albums=(playlist.albums||[]).map(album=>[album.title,()=>list(album),()=>playPlaylist(album),null,true])
   const singles=playlist.albums ? tracks.filter(track=>!track.album) : tracks
   const songs=singles.map(track=>[track.title,async()=>{
+    leaveSpotify()
     await player.loadTrack(track,tracks)
     openPage('now')
     stack.at(-1).playlist=playlist
@@ -467,9 +468,78 @@ function wheelFeedback(){
 const redirect=location.origin+location.pathname
 
 const spotifyKey='ipod.spotify.session'
+let spotifyDevice, deviceReady, streaming=false
+function prepareSpotify(){
+  if(deviceReady) return deviceReady
+  deviceReady=new Promise((resolve,reject)=>{
+    function start(){
+      spotifyDevice=new Spotify.Player({name:'Ipod',getOAuthToken:callback=>{
+        const session=JSON.parse(sessionStorage.getItem(spotifyKey))
+        if(session && session.expires>Date.now()) callback(session.access)
+        else message('Reconnect Spotify')
+      }})
+      spotifyDevice.addListener('ready',event=>resolve(event.device_id))
+      spotifyDevice.addListener('not_ready',()=>{deviceReady=null})
+      spotifyDevice.addListener('player_state_changed',syncSpotify)
+      for(const type of ['initialization_error','authentication_error','account_error','playback_error']){
+        spotifyDevice.addListener(type,error=>{message(error.message);reject(error)})
+      }
+      spotifyDevice.connect().then(ok=>{if(!ok) reject(Error('Spotify offline'))}).catch(reject)
+    }
+    if(window.Spotify) return start()
+    window.onSpotifyWebPlaybackSDKReady=start
+    const script=document.createElement('script')
+    script.src='https://sdk.scdn.co/spotify-player.js'
+    script.onerror=()=>reject(Error('Spotify SDK unavailable'))
+    document.head.append(script)
+  }).catch(error=>{deviceReady=null;throw error})
+  return deviceReady
+}
+function syncSpotify(snapshot){
+  if(!snapshot || !streaming) return
+  const song=snapshot.track_window.current_track
+  const changed=state.track.id!==song.uri
+  const track=changed?{id:song.uri,title:song.name,artist:song.artists.map(a=>a.name).join(', '),cover:song.album.images[0]?.url||'idle.png'}:state.track
+  state={track,playing:!snapshot.paused,time:snapshot.position/1000,duration:snapshot.duration/1000}
+  $('#status').textContent=state.playing?'▶':'Ⅱ'
+  if(page==='now' && changed) render()
+  if(page==='home') updateArt()
+  progress()
+}
+setInterval(()=>{
+  if(streaming && page==='now' && state.playing) spotifyDevice.getCurrentState().then(syncSpotify).catch(()=>{})
+},1000)
+function leaveSpotify(){
+  if(!streaming) return
+  streaming=false
+  spotifyDevice.pause().catch(()=>{})
+}
+async function startSpotify(uri,queue){
+  const session=JSON.parse(sessionStorage.getItem(spotifyKey))
+  if(!session?.streaming || Date.now()>=session.expires) return connectSpotify()
+  try{
+    const ready=prepareSpotify()
+    spotifyDevice?.activateElement().catch(()=>{})
+    const device=await ready
+    if(!sessionStorage.getItem(spotifyKey)) return
+    const result=await fetch('https://api.spotify.com/v1/me/player/play?device_id='+encodeURIComponent(device),{
+      method:'PUT',headers:{Authorization:'Bearer '+session.access,'Content-Type':'application/json'},
+      body:JSON.stringify({uris:queue,offset:{position:queue.indexOf(uri)}})
+    })
+    if(!result.ok) return message('Spotify playback failed · '+result.status)
+    player.pause()
+    streaming=true
+    syncSpotify(await spotifyDevice.getCurrentState())
+    if(streaming && page!=='now') openPage('now')
+  }catch(error){message(error.message)}
+}
+function toggleSource(){
+  return streaming ? spotifyDevice.togglePlay() : player.togglePlay()
+}
+
 async function likedSongs(offset=0){
   const session=JSON.parse(sessionStorage.getItem(spotifyKey))
-  if(!session || Date.now()>=session.expires) return connectSpotify()
+  if(!session?.streaming || Date.now()>=session.expires) return connectSpotify()
   const originPage=page
   try{
     message('Loading liked songs…')
@@ -484,9 +554,11 @@ async function likedSongs(offset=0){
     const result=await response.json()
     if(page!==originPage) return
     const entries=[]
+    const queue=[]
     for(const {track} of result.items){
       if(!track?.id || !/^[a-zA-Z0-9]+$/.test(track.id)) continue
-      const launch=()=>window.open('https://open.spotify.com/track/'+track.id,'_blank','noopener')
+      queue.push(track.uri)
+      const launch=()=>startSpotify(track.uri,queue)
       entries.push([track.name,launch,launch,{id:'spotify:'+track.id,artist:track.artists.map(a=>a.name).join(', '),cover:track.album?.images?.at(-1)?.url||'idle.png'}])
     }
     if(result.next) entries.push(['Next 50',()=>likedSongs(offset+result.limit)])
@@ -498,8 +570,14 @@ async function likedSongs(offset=0){
 function spotifyMenu(){
   const account=sessionStorage.getItem(spotifyKey) && localStorage.getItem('spotify.account')
   openPage('Spotify',[
-    [account||'Connect Spotify',()=>account?window.open('https://open.spotify.com/','_blank'):connectSpotify()],
+    [account||'Connect Spotify',()=>account?likedSongs():connectSpotify()],
     ['Disconnect',()=>{
+      if(streaming){
+        leaveSpotify()
+        player.pause()
+      }
+      spotifyDevice?.disconnect()
+      deviceReady=null
       sessionStorage.removeItem(spotifyKey)
       localStorage.removeItem('spotify.account')
       localStorage.removeItem('spotify.refresh')
@@ -518,7 +596,7 @@ async function connectSpotify(){
   sessionStorage.setItem('spotify.auth',JSON.stringify({state,verifier,client}))
   location.assign('https://accounts.spotify.com/authorize?'+new URLSearchParams({
     client_id:client,response_type:'code',redirect_uri:redirect,state,code_challenge:challenge,
-    code_challenge_method:'S256',scope:'user-read-private user-library-read'
+    code_challenge_method:'S256',scope:'user-read-private user-library-read streaming user-modify-playback-state'
   }))
 }
 async function finishSpotify(){
@@ -537,8 +615,9 @@ async function finishSpotify(){
     const profile=await fetch('https://api.spotify.com/v1/me',{headers:{Authorization:'Bearer '+token.access_token}})
     if(!profile.ok) throw Error()
     const account=await profile.json()
-    sessionStorage.setItem(spotifyKey,JSON.stringify({access:token.access_token,expires:Date.now()+token.expires_in*1000}))
+    sessionStorage.setItem(spotifyKey,JSON.stringify({streaming:true,access:token.access_token,expires:Date.now()+token.expires_in*1000}))
     localStorage.setItem('spotify.account',account.display_name||account.id)
+    prepareSpotify().catch(error=>message(error.message))
     await likedSongs()
   }catch{message('Spotify connection failed')}
 }
@@ -550,7 +629,7 @@ function home(){
   rows=[['Music',()=>openPage('Music',playlists.filter(p=>p.id.startsWith('artist:')).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]))],
     ['Spotify',()=>openPage('Spotify',[['Liked Songs',()=>likedSongs()]])],
     ['Cover Flow',showFlow],
-    ['Now Playing',()=>openPage('now'),()=>player.togglePlay()],
+    ['Now Playing',()=>openPage('now'),()=>toggleSource()],
     ...playlists.filter(p=>['fav','all'].includes(p.id)).map(p=>[p.title,()=>list(p),()=>playPlaylist(p)]),
     ...(player.importFiles?[['Add Files',()=>player.importFiles()]]:[]),
     ['Settings',()=>openPage('Settings',[
@@ -565,6 +644,7 @@ function home(){
 function volumeRows(){
   return Array.from({length:11},(_,i)=>[(10-i)*10+'%',()=>{
     volume=(10-i)/10
+    if(streaming) spotifyDevice.setVolume(volume).catch(()=>{})
     player.setVolume(volume)
     try { localStorage.setItem("orbit.volume",String(volume)) } catch {}
     message('Volume '+Math.round(volume*100)+'%')
@@ -573,9 +653,11 @@ function volumeRows(){
 }
 function rotate(step){
   if(page==='now'){
-    if(seekMode) player.seek(state.time+step*5)
+    if(seekMode && streaming) spotifyDevice.seek(Math.max(0,Math.min(state.duration,state.time+step*5))*1000)
+    else if(seekMode) player.seek(state.time+step*5)
     else {
       volume=Math.max(0,Math.min(1,Math.round((volume+step/10)*10)/10))
+      if(streaming) spotifyDevice.setVolume(volume).catch(()=>{})
       player.setVolume(volume)
       try { localStorage.setItem("orbit.volume",String(volume)) } catch {}
       message('Volume '+Math.round(volume*100)+'%')
@@ -651,12 +733,13 @@ wheel.onpointerup=()=>{
   gesture=null
 }
 async function playHighlighted(){
-  if(page==='now' || !rows?.length || !rows[index]) return player.togglePlay()
+  if(page==='now' || !rows?.length || !rows[index]) return toggleSource()
   if(rows[index][2]) return rows[index][2]()
-  return player.togglePlay()
+  return toggleSource()
 }
 let slideDirection=1
 function skipSong(direction){
+  if(streaming) return direction<0 ? spotifyDevice.previousTrack() : spotifyDevice.nextTrack()
   slideDirection=direction
   return direction<0 ? player.prev() : player.next()
 }
@@ -671,6 +754,7 @@ function updateArt(){
   view.style.setProperty('--art','url("'+encodeURI(art||'idle.png')+'")')
 }
 player.onStateChange(event=>{
+  if(streaming && event.type!=='library') return
   if(page==='home' && (state?.playing!==event.playing || state?.track!==event.track)){
     state=event
     updateArt()
