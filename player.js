@@ -483,8 +483,12 @@ function switchSong(){
     function frame(now){
       if(!visible.isConnected || visible.turn!==turn) return
       start ??= now
-      const t=Math.min(1,(now-start)/680)
-      const angle=startAngle+(endAngle-startAngle)*t*t*(3-2*t)
+      const t=Math.min(1,(now-start)/1050)
+      // Ease over the first and last fifth, keeping the middle speed steady.
+      const ramp=Math.min(t,1-t)
+      const distance=ramp<0.2 ? ramp*ramp/0.4 : ramp-0.1
+      const progress=t<0.5 ? distance/0.8 : 1-distance/0.8
+      const angle=startAngle+(endAngle-startAngle)*progress
       const edge=direction===1 ? -90 : 90
       const swapping=visible===current && (angle-edge)*direction<=0
       if(swapping){
@@ -493,7 +497,7 @@ function switchSong(){
         visible=next
       }
       // Show the artwork upright on both faces of the sleeve.
-      const face=swapping && t<1 ? edge : angle-180*Math.round(angle/180)
+      const face=angle-180*Math.round(angle/180)
       visible.visibleAngle=face
       visible.style.transform='perspective(95cqw) rotateY('+face+'deg)'
       if(t<1) requestAnimationFrame(frame)
