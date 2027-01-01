@@ -1,0 +1,43 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const assert = require('node:assert/strict')
+const { spawnSync } = require('node:child_process')
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ipod-catalog-test-'))
+try {
+  fs.copyFileSync(path.join(__dirname, '..', 'server.cjs'), path.join(temp, 'server.cjs'))
+  const old = [{ id: 'Artist/kept.mp3', title: 'Curated', artist: 'Old', folder: 'Artist', url: '/music/Artist/kept.mp3', cover: 'idle.png', duration: 12 }, { id: 'Artist/deleted.mp3', title: 'Deleted' }]
+  fs.writeFileSync(path.join(temp, 'library.js'), 'window.orbitTracks=' + JSON.stringify(old) + ';')
+  const artist = path.join(temp, 'music', 'Artist')
+  const album = path.join(artist, 'Album')
+  fs.mkdirSync(album, { recursive: true })
+  fs.writeFileSync(path.join(artist, 'kept.mp3'), '')
+  fs.writeFileSync(path.join(artist, 'Song - Guest.mp3'), '')
+  const body = Buffer.concat([Buffer.from([3]), Buffer.from('Назва тега', 'utf8')])
+  const frame = Buffer.alloc(10)
+  frame.write('TIT2')
+  frame.writeUInt32BE(body.length, 4)
+  const header = Buffer.alloc(10)
+  header.write('ID3')
+  header[3] = 3
+  header[9] = frame.length + body.length
+  fs.writeFileSync(path.join(album, 'Tagged.mp3'), Buffer.concat([header, frame, body]))
+  const result = spawnSync(process.execPath, ['server.cjs', '--build-catalog'], { cwd: temp, encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  const output = fs.readFileSync(path.join(temp, 'library.js'), 'utf8')
+  assert.ok(output.startsWith('window.orbitTracks='))
+  const tracks = JSON.parse(output.slice('window.orbitTracks='.length).replace(/;\s*$/, ''))
+  const find = id => tracks.find(track => track.id === id)
+  assert.equal(find('Artist/Album/Tagged.mp3').title, 'Назва тега')
+  assert.equal(find('Artist/Album/Tagged.mp3').folder, 'Artist/Album')
+  assert.equal(find('Artist/Song - Guest.mp3').title, 'Song - Guest')
+  assert.equal(find('Artist/Song - Guest.mp3').url, '/music/Artist/Song%20-%20Guest.mp3')
+  assert.equal(find('Artist/kept.mp3').title, 'Curated')
+  assert.equal(find('Artist/kept.mp3').duration, 12)
+  assert.equal(find('Artist/deleted.mp3'), undefined)
+  assert.equal(tracks.length, 3)
+  console.log('catalog test passed')
+} finally {
+  fs.rmSync(temp, { recursive: true, force: true })
+}
