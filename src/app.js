@@ -82,6 +82,7 @@ function render(){
     albumPanel({rows,index})
     return
   }
+  if(page==='Offline') rows=offlineRows()
   if(page==='Search') return searchView()
   if(splitPage()) updateArt()
   view.classList.toggle('split',splitPage())
@@ -241,8 +242,10 @@ function back(){
   page=previous.page
   rows=previous.rows
   index=previous.index
+  if(page==='Offline') offlineStatus=''
   if(previous.playlist) list(previous.playlist,true)
   else render()
+  if(page==='Offline') refreshOfflineMenu()
   if(page!=='Cover Flow' && !results) view.animate([{transform:'translateX(-70%)'},{transform:'none'}],{duration:210,easing:'ease-out'})
 }
 async function playPlaylist(playlist){
@@ -649,6 +652,93 @@ function albumRow(album){
   row[3]={artist:album.artist,cover:player.getTracks(album.id).find(t=>t.cover && t.cover!=='idle.png')?.cover}
   return row
 }
+let download
+let offlineStatus=''
+function offlineRows(){
+  const tracks=player.getTracks('all')
+  const saved=tracks.filter(track=>player.isSaved(track))
+  const pending=tracks.filter(track=>!player.isSaved(track))
+  const bytes=pending.reduce((sum,track)=>sum+(track.size||0),0)
+  const size=bytes ? ' · '+Math.ceil(bytes/1e6)+' MB' : ''
+  const items=[]
+  if(download){
+    items.push(['Pause Download',()=>download.abort()])
+  }else if(pending.length){
+    items.push(['Download All'+size,()=>downloadSongs(pending)])
+  }
+  items.push(['Saved Songs · '+saved.length,()=>{
+    if(!saved.length) return message('No saved songs')
+    openPage('Saved Songs',saved.map(track=>songRow(track,saved)))
+  }])
+  if(!download && player.savedUrls.size){
+    items.push(['Clear Downloads',()=>openPage('Clear Downloads?',[
+      ['Cancel',back],
+      ['Clear',async()=>{
+        try{
+          await player.clearOffline()
+          offlineStatus=''
+          back()
+          refreshOfflineMenu()
+        }catch{message('Storage unavailable')}
+      }]
+    ])])
+  }
+  return items
+}
+function refreshOfflineMenu(){
+  if(page!=='Offline') return
+  const tracks=player.getTracks('all')
+  const count=tracks.filter(track=>player.isSaved(track)).length
+  const title='Offline · '+count+'/'+tracks.length
+  const items=offlineRows()
+  if(rows.length!==items.length || rows.some((row,i)=>row[0]!==items[i][0])){
+    rows=items
+    render()
+  }
+  $('#heading').textContent=offlineStatus||title
+}
+async function offlineMenu(){
+  if(!window.caches || !navigator.serviceWorker) return message('Open the HTTPS player')
+  const origin=rows
+  try{
+    await player.refreshOffline()
+    if(origin!==rows) return
+    openPage('Offline',offlineRows())
+    refreshOfflineMenu()
+  }catch{message('Storage unavailable')}
+}
+async function downloadSongs(songs){
+  if(download) return message('Download in progress')
+  if(!navigator.onLine) return message('Connect to download')
+  download=new AbortController()
+  offlineStatus=''
+  refreshOfflineMenu()
+  let failures=0
+  try{
+    if(!navigator.serviceWorker?.controller) throw Error('Reopen after update')
+    navigator.storage?.persist?.().catch(()=>{})
+    for(const track of songs){
+      if(download.signal.aborted) break
+      try{
+        await player.saveOffline(track,download.signal)
+      }catch(error){
+        if(download.signal.aborted) break
+        if(error.name==='QuotaExceededError') throw Error('Storage full')
+        if(!navigator.onLine || ++failures>=3) throw Error('Paused · Retry')
+      }
+      refreshOfflineMenu()
+    }
+    offlineStatus=download.signal.aborted?'Paused':failures?'Retry missing songs':''
+    message(offlineStatus||'Saved offline')
+  }catch(error){
+    offlineStatus=error.message
+    message(offlineStatus)
+  }finally{
+    download=null
+    refreshOfflineMenu()
+  }
+}
+
 function music(){
   openPage('Music',[
     ['Cover Flow',showFlow],
@@ -660,6 +750,7 @@ function music(){
     ])],
     ['Artists',()=>openPage('Artists',artists().map(folder))],
     ['Albums',()=>openPage('Albums',albums().map(albumRow))],
+    ['Offline',offlineMenu],
     ['Search',()=>{query='';openPage('Search');$('#query').focus({preventScroll:true})}]
   ])
 }
@@ -776,6 +867,8 @@ async function trackOptions(track){
     catch{message('Cannot save playlist')}
   }
   openPage('Track Options',[
+    ...(window.caches && navigator.serviceWorker && !player.isSaved(track)
+      ? [['Save Offline',()=>{back();downloadSongs([track])}]] : []),
     ...(player.addToMix?[['Add to Playlist',()=>openPage('Add to Playlist',[
       ['New Playlist',()=>add(prompt('Playlist name')?.trim())],
       ...playlists.filter(p=>p.ids).map(p=>[p.title,()=>add(p.title)])
@@ -869,7 +962,7 @@ player.onStateChange(event=>{
   }
   state=event
   $('#status').textContent=event.playing?'▶︎':'Ⅱ'
-  if(event.type==='error') message('Playback failed')
+  if(event.type==='error') message(navigator.onLine?'Playback failed':'Offline · Open Saved Songs')
   if(event.type==='trackChanged' && page==='now'){
     switchSong()
   }
@@ -901,14 +994,14 @@ if(location.protocol==='https:' && window.orbitTracks){
   const version=document.querySelector('meta[name="catalog-version"]')?.content
   let checking=false
   async function checkLibrary(){
-    if(checking || document.hidden || !navigator.onLine || page!=='home' || streaming || state?.playing || state?.time || gesture) return
+    if(download || checking || document.hidden || !navigator.onLine || page!=='home' || streaming || state?.playing || state?.time || gesture) return
     checking=true
     try{
       const response=await fetch('./catalog-version.txt',{cache:'no-store',signal:AbortSignal.timeout(8000)})
       if(!response.ok) return
       const latest=(await response.text()).trim()
       if(sessionStorage.getItem('ipod.lastRefresh')===latest) return
-      if(/^[a-f0-9]{64}$/.test(latest) && latest!==version && page==='home' && !streaming && !state?.playing && !state?.time && !gesture && !document.hidden){
+      if(/^[a-f0-9]{64}$/.test(latest) && latest!==version && !download && page==='home' && !streaming && !state?.playing && !state?.time && !gesture && !document.hidden){
         sessionStorage.setItem('ipod.lastRefresh',latest)
         location.reload()
       }

@@ -117,7 +117,11 @@ function library() {
         let tags = {}
         try { tags = metadata(file) } catch {}
         const folder = path.posix.dirname(relative)
-        tracks.push({id:relative,folder,album:tags.album||"",title:tags.title || path.parse(entry.name).name,
+        const {size,mtimeMs}=fs.statSync(file)
+        const version=process.argv.includes('--pages')
+          ? require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+          : String(mtimeMs)
+        tracks.push({id:relative,size,version,folder,album:tags.album||"",title:tags.title || path.parse(entry.name).name,
           artist:tags.artist || (folder === '.' ? 'Unknown Artist' : path.posix.basename(folder)),
           cover:tags.cover || 'idle.png',duration:0,url:'/music/'+relative.split('/').map(encodeURIComponent).join('/')})
       }

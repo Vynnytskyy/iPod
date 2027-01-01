@@ -20,7 +20,14 @@ export class LocalAdapter {
       this.favorites.clear()
       for (const track of tracks) { if (track.cover === "512.png") track.cover = "idle.png" }
       this.tracks = tracks
-      for (const track of tracks) this.urls.set(track.id, new URL('.'+track.url,location.href).href)
+      for(const track of tracks){
+        const url=new URL('.'+track.url,location.href)
+        if(track.version && location.protocol!=='file:') url.searchParams.set('v',track.version)
+        this.urls.set(track.id,url.href)
+      }
+      if(window.caches && location.protocol!=='file:'){
+        try{await this.refreshOffline()}catch{ /* Streaming still works without storage. */ }
+      }
       if (!tracks.length) {
         this.tracks = [{id:'empty',title:'No music',artist:'Select Add Files',duration:0,cover:'idle.png'}]
       }
@@ -147,6 +154,41 @@ export class LocalAdapter {
       .sort((a,b)=>(a.disc||1)-(b.disc||1)||(a.number||0)-(b.number||0))
     return this.tracks.filter(t=>t.id!=='empty' && (id!=='fav'||this.favorites.has(t.id)))
   }
+  savedUrls = new Set()
+  async refreshOffline(){
+    const cache=await caches.open('ipod-music-v1')
+    this.savedUrls=new Set((await cache.keys()).map(request=>request.url))
+    return cache
+  }
+  isSaved(track){
+    const url=this.urls.get(track.id)
+    return url?.startsWith('blob:') || this.savedUrls.has(url)
+  }
+  async saveOffline(track,signal){
+    const url=this.urls.get(track.id)
+    if(!url || this.isSaved(track)) return
+    const cache=await caches.open('ipod-music-v1')
+    const response=await fetch(url,{signal,cache:'no-store'})
+    if(response.status!==200 || response.headers.get('Content-Type')?.includes('text/html')){
+      throw Error('Download failed')
+    }
+    const blob=await response.blob()
+    if(!blob.size || (track.size && blob.size!==track.size)) throw Error('Incomplete download')
+    if(signal.aborted || this.urls.get(track.id)!==url) return
+    await cache.put(url,new Response(blob,{headers:{'Content-Type':blob.type||'audio/mpeg','Content-Length':String(blob.size)}}))
+    this.savedUrls.add(url)
+    // Retire earlier versions only after the replacement has been saved.
+    for(const old of this.savedUrls){
+      if(old!==url && new URL(old).pathname===new URL(url).pathname){
+        await cache.delete(old)
+        this.savedUrls.delete(old)
+      }
+    }
+  }
+  async clearOffline(){
+    await caches.delete('ipod-music-v1')
+    this.savedUrls.clear()
+  }
   async storage(mode,action){
     const db=await new Promise((resolve,reject)=>{
       const request=indexedDB.open('ipod-library',1)
@@ -185,6 +227,9 @@ export class LocalAdapter {
       this.audio.load()
     }
     const url=this.urls.get(track.id)
+    if(this.savedUrls.delete(url)){
+      try{await (await caches.open('ipod-music-v1')).delete(url)}catch{}
+    }
     if(url?.startsWith('blob:')) URL.revokeObjectURL(url)
     this.urls.delete(track.id)
     if(current) this.loadTrack(this.queue[0] || {id:'empty',title:'No music',artist:'Select Add Files',cover:'idle.png',duration:0},this.queue)
@@ -274,8 +319,13 @@ export class LocalAdapter {
   move(step){
     if(!this.queue.length) return
     const index=this.queue.findIndex(t=>t.id===this.track.id)
-    this.loadTrack(this.queue[(index+step+this.queue.length)%this.queue.length],this.queue)
-    return this.play()
+    for(let offset=1;offset<=this.queue.length;offset++){
+      const track=this.queue[(index+step*offset+this.queue.length)%this.queue.length]
+      if(!navigator.onLine && !this.isSaved(track)) continue
+      this.loadTrack(track,this.queue)
+      return this.play()
+    }
+    this.emit('error')
   }
   next(){return this.move(1)}
   prev(){return this.move(-1)}

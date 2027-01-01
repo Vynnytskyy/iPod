@@ -12,6 +12,7 @@ function playerAdapter(source) {
 }
 
 
+
 class LocalAdapter {
   name = 'Local Files'
   audio = new Audio()
@@ -33,7 +34,14 @@ class LocalAdapter {
       this.favorites.clear()
       for (const track of tracks) { if (track.cover === "512.png") track.cover = "idle.png" }
       this.tracks = tracks
-      for (const track of tracks) this.urls.set(track.id, new URL('.'+track.url,location.href).href)
+      for(const track of tracks){
+        const url=new URL('.'+track.url,location.href)
+        if(track.version && location.protocol!=='file:') url.searchParams.set('v',track.version)
+        this.urls.set(track.id,url.href)
+      }
+      if(window.caches && location.protocol!=='file:'){
+        try{await this.refreshOffline()}catch{ /* Streaming still works without storage. */ }
+      }
       if (!tracks.length) {
         this.tracks = [{id:'empty',title:'No music',artist:'Select Add Files',duration:0,cover:'idle.png'}]
       }
@@ -160,6 +168,41 @@ class LocalAdapter {
       .sort((a,b)=>(a.disc||1)-(b.disc||1)||(a.number||0)-(b.number||0))
     return this.tracks.filter(t=>t.id!=='empty' && (id!=='fav'||this.favorites.has(t.id)))
   }
+  savedUrls = new Set()
+  async refreshOffline(){
+    const cache=await caches.open('ipod-music-v1')
+    this.savedUrls=new Set((await cache.keys()).map(request=>request.url))
+    return cache
+  }
+  isSaved(track){
+    const url=this.urls.get(track.id)
+    return url?.startsWith('blob:') || this.savedUrls.has(url)
+  }
+  async saveOffline(track,signal){
+    const url=this.urls.get(track.id)
+    if(!url || this.isSaved(track)) return
+    const cache=await caches.open('ipod-music-v1')
+    const response=await fetch(url,{signal,cache:'no-store'})
+    if(response.status!==200 || response.headers.get('Content-Type')?.includes('text/html')){
+      throw Error('Download failed')
+    }
+    const blob=await response.blob()
+    if(!blob.size || (track.size && blob.size!==track.size)) throw Error('Incomplete download')
+    if(signal.aborted || this.urls.get(track.id)!==url) return
+    await cache.put(url,new Response(blob,{headers:{'Content-Type':blob.type||'audio/mpeg','Content-Length':String(blob.size)}}))
+    this.savedUrls.add(url)
+    // Retire earlier versions only after the replacement has been saved.
+    for(const old of this.savedUrls){
+      if(old!==url && new URL(old).pathname===new URL(url).pathname){
+        await cache.delete(old)
+        this.savedUrls.delete(old)
+      }
+    }
+  }
+  async clearOffline(){
+    await caches.delete('ipod-music-v1')
+    this.savedUrls.clear()
+  }
   async storage(mode,action){
     const db=await new Promise((resolve,reject)=>{
       const request=indexedDB.open('ipod-library',1)
@@ -198,6 +241,9 @@ class LocalAdapter {
       this.audio.load()
     }
     const url=this.urls.get(track.id)
+    if(this.savedUrls.delete(url)){
+      try{await (await caches.open('ipod-music-v1')).delete(url)}catch{}
+    }
     if(url?.startsWith('blob:')) URL.revokeObjectURL(url)
     this.urls.delete(track.id)
     if(current) this.loadTrack(this.queue[0] || {id:'empty',title:'No music',artist:'Select Add Files',cover:'idle.png',duration:0},this.queue)
@@ -287,8 +333,13 @@ class LocalAdapter {
   move(step){
     if(!this.queue.length) return
     const index=this.queue.findIndex(t=>t.id===this.track.id)
-    this.loadTrack(this.queue[(index+step+this.queue.length)%this.queue.length],this.queue)
-    return this.play()
+    for(let offset=1;offset<=this.queue.length;offset++){
+      const track=this.queue[(index+step*offset+this.queue.length)%this.queue.length]
+      if(!navigator.onLine && !this.isSaved(track)) continue
+      this.loadTrack(track,this.queue)
+      return this.play()
+    }
+    this.emit('error')
   }
   next(){return this.move(1)}
   prev(){return this.move(-1)}
@@ -383,6 +434,7 @@ function render(){
     albumPanel({rows,index})
     return
   }
+  if(page==='Offline') rows=offlineRows()
   if(page==='Search') return searchView()
   if(splitPage()) updateArt()
   view.classList.toggle('split',splitPage())
@@ -542,8 +594,10 @@ function back(){
   page=previous.page
   rows=previous.rows
   index=previous.index
+  if(page==='Offline') offlineStatus=''
   if(previous.playlist) list(previous.playlist,true)
   else render()
+  if(page==='Offline') refreshOfflineMenu()
   if(page!=='Cover Flow' && !results) view.animate([{transform:'translateX(-70%)'},{transform:'none'}],{duration:210,easing:'ease-out'})
 }
 async function playPlaylist(playlist){
@@ -950,6 +1004,93 @@ function albumRow(album){
   row[3]={artist:album.artist,cover:player.getTracks(album.id).find(t=>t.cover && t.cover!=='idle.png')?.cover}
   return row
 }
+let download
+let offlineStatus=''
+function offlineRows(){
+  const tracks=player.getTracks('all')
+  const saved=tracks.filter(track=>player.isSaved(track))
+  const pending=tracks.filter(track=>!player.isSaved(track))
+  const bytes=pending.reduce((sum,track)=>sum+(track.size||0),0)
+  const size=bytes ? ' · '+Math.ceil(bytes/1e6)+' MB' : ''
+  const items=[]
+  if(download){
+    items.push(['Pause Download',()=>download.abort()])
+  }else if(pending.length){
+    items.push(['Download All'+size,()=>downloadSongs(pending)])
+  }
+  items.push(['Saved Songs · '+saved.length,()=>{
+    if(!saved.length) return message('No saved songs')
+    openPage('Saved Songs',saved.map(track=>songRow(track,saved)))
+  }])
+  if(!download && player.savedUrls.size){
+    items.push(['Clear Downloads',()=>openPage('Clear Downloads?',[
+      ['Cancel',back],
+      ['Clear',async()=>{
+        try{
+          await player.clearOffline()
+          offlineStatus=''
+          back()
+          refreshOfflineMenu()
+        }catch{message('Storage unavailable')}
+      }]
+    ])])
+  }
+  return items
+}
+function refreshOfflineMenu(){
+  if(page!=='Offline') return
+  const tracks=player.getTracks('all')
+  const count=tracks.filter(track=>player.isSaved(track)).length
+  const title='Offline · '+count+'/'+tracks.length
+  const items=offlineRows()
+  if(rows.length!==items.length || rows.some((row,i)=>row[0]!==items[i][0])){
+    rows=items
+    render()
+  }
+  $('#heading').textContent=offlineStatus||title
+}
+async function offlineMenu(){
+  if(!window.caches || !navigator.serviceWorker) return message('Open the HTTPS player')
+  const origin=rows
+  try{
+    await player.refreshOffline()
+    if(origin!==rows) return
+    openPage('Offline',offlineRows())
+    refreshOfflineMenu()
+  }catch{message('Storage unavailable')}
+}
+async function downloadSongs(songs){
+  if(download) return message('Download in progress')
+  if(!navigator.onLine) return message('Connect to download')
+  download=new AbortController()
+  offlineStatus=''
+  refreshOfflineMenu()
+  let failures=0
+  try{
+    if(!navigator.serviceWorker?.controller) throw Error('Reopen after update')
+    navigator.storage?.persist?.().catch(()=>{})
+    for(const track of songs){
+      if(download.signal.aborted) break
+      try{
+        await player.saveOffline(track,download.signal)
+      }catch(error){
+        if(download.signal.aborted) break
+        if(error.name==='QuotaExceededError') throw Error('Storage full')
+        if(!navigator.onLine || ++failures>=3) throw Error('Paused · Retry')
+      }
+      refreshOfflineMenu()
+    }
+    offlineStatus=download.signal.aborted?'Paused':failures?'Retry missing songs':''
+    message(offlineStatus||'Saved offline')
+  }catch(error){
+    offlineStatus=error.message
+    message(offlineStatus)
+  }finally{
+    download=null
+    refreshOfflineMenu()
+  }
+}
+
 function music(){
   openPage('Music',[
     ['Cover Flow',showFlow],
@@ -961,6 +1102,7 @@ function music(){
     ])],
     ['Artists',()=>openPage('Artists',artists().map(folder))],
     ['Albums',()=>openPage('Albums',albums().map(albumRow))],
+    ['Offline',offlineMenu],
     ['Search',()=>{query='';openPage('Search');$('#query').focus({preventScroll:true})}]
   ])
 }
@@ -1077,6 +1219,8 @@ async function trackOptions(track){
     catch{message('Cannot save playlist')}
   }
   openPage('Track Options',[
+    ...(window.caches && navigator.serviceWorker && !player.isSaved(track)
+      ? [['Save Offline',()=>{back();downloadSongs([track])}]] : []),
     ...(player.addToMix?[['Add to Playlist',()=>openPage('Add to Playlist',[
       ['New Playlist',()=>add(prompt('Playlist name')?.trim())],
       ...playlists.filter(p=>p.ids).map(p=>[p.title,()=>add(p.title)])
@@ -1170,7 +1314,7 @@ player.onStateChange(event=>{
   }
   state=event
   $('#status').textContent=event.playing?'▶︎':'Ⅱ'
-  if(event.type==='error') message('Playback failed')
+  if(event.type==='error') message(navigator.onLine?'Playback failed':'Offline · Open Saved Songs')
   if(event.type==='trackChanged' && page==='now'){
     switchSong()
   }
@@ -1202,14 +1346,14 @@ if(location.protocol==='https:' && window.orbitTracks){
   const version=document.querySelector('meta[name="catalog-version"]')?.content
   let checking=false
   async function checkLibrary(){
-    if(checking || document.hidden || !navigator.onLine || page!=='home' || streaming || state?.playing || state?.time || gesture) return
+    if(download || checking || document.hidden || !navigator.onLine || page!=='home' || streaming || state?.playing || state?.time || gesture) return
     checking=true
     try{
       const response=await fetch('./catalog-version.txt',{cache:'no-store',signal:AbortSignal.timeout(8000)})
       if(!response.ok) return
       const latest=(await response.text()).trim()
       if(sessionStorage.getItem('ipod.lastRefresh')===latest) return
-      if(/^[a-f0-9]{64}$/.test(latest) && latest!==version && page==='home' && !streaming && !state?.playing && !state?.time && !gesture && !document.hidden){
+      if(/^[a-f0-9]{64}$/.test(latest) && latest!==version && !download && page==='home' && !streaming && !state?.playing && !state?.time && !gesture && !document.hidden){
         sessionStorage.setItem('ipod.lastRefresh',latest)
         location.reload()
       }
