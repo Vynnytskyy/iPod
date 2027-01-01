@@ -178,6 +178,9 @@ export class LocalAdapter {
     if(signal.aborted || this.urls.get(track.id)!==url) return
     await cache.put(url,new Response(blob,{headers:{'Content-Type':blob.type||'audio/mpeg','Content-Length':String(blob.size)}}))
     this.savedUrls.add(url)
+    if(track.cover?.startsWith('artwork/')){
+      try{await fetch(track.cover,{signal})}catch{ /* Audio is already saved. */ }
+    }
     // Retire earlier versions only after the replacement has been saved.
     for(const old of this.savedUrls){
       if(old!==url && new URL(old).pathname===new URL(url).pathname){
@@ -249,6 +252,15 @@ export class LocalAdapter {
     input.accept='.mp3,.flac,.m4a,audio/mpeg,audio/flac,audio/mp4'
     input.onchange=async()=>{
       try {
+        if(!window.jsmediatags){
+          await new Promise((resolve,reject)=>{
+            const script=document.createElement('script')
+            script.src='./jsmediatags.min.js'
+            script.onload=resolve
+            script.onerror=()=>reject(Error('Tag reader unavailable'))
+            document.head.append(script)
+          })
+        }
         for(const file of input.files){
           const tags=await new Promise(resolve=>window.jsmediatags.read(file,{
             onSuccess:result=>resolve(result.tags),onError:()=>resolve({})

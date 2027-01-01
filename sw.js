@@ -1,5 +1,5 @@
-const cacheName = 'orbit-shell-v40'
-const files = ['jsmediatags.min.js','idle.png','./player.js','./library.js','./','index.html','style.css','manifest.json','wheel-180.png','wheel-192.png?v=2','wheel-512.png?v=2','src/app.js','src/adapters/playerAdapter.js','src/adapters/localAdapter.js']
+const cacheName = 'orbit-shell-v41'
+const files = ['jsmediatags.min.js','idle.png','./player.js','./','index.html','style.css','manifest.json','wheel-180.png','wheel-192.png?v=2','wheel-512.png?v=2','src/app.js','src/adapters/playerAdapter.js','src/adapters/localAdapter.js']
 
 const musicCache='ipod-music-v1'
 const musicRoot=new URL('./music/',self.registration.scope).href
@@ -38,18 +38,63 @@ async function musicResponse(request){
   }})
 }
 
+const artworkRoot=new URL('./artwork/',self.registration.scope).href
+const artworkCache='ipod-artwork-v1'
+
+async function coverResponse(request){
+  const cache=await caches.open(artworkCache)
+  const saved=await cache.match(request)
+  if(saved) return saved
+  try{
+    const response=await fetch(request)
+    if(response.ok && response.headers.get('Content-Type')?.startsWith('image/')){
+      try{await cache.put(request,response.clone())}catch{}
+      return response
+    }
+  }catch{}
+  return await caches.match(new URL('idle.png',self.registration.scope)) || Response.error()
+}
+
+async function openPlayer(request){
+  const cache=await caches.open(cacheName)
+  const key=new URL('./',self.registration.scope).href
+  const saved=await cache.match(key)
+  const controller=new AbortController()
+  const timer=saved && setTimeout(()=>controller.abort(),1800)
+  try{
+    const response=await fetch(request,{cache:'no-store',signal:controller.signal})
+    if(!response.ok) return saved || response
+    // Read the body under the same timeout as the headers.
+    const html=await response.text()
+    if(!html.includes('</html>')) return saved || Response.error()
+    const page=new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8'}})
+    try{await cache.put(key,page.clone())}catch{}
+    return page
+  }catch{
+    return saved || Response.error()
+  }finally{clearTimeout(timer)}
+}
+
 self.onfetch=event=>{
   const request=event.request
   if(request.method!=='GET') return
   const url=new URL(request.url)
+  if(url.href.startsWith(artworkRoot)){
+    event.respondWith(coverResponse(request))
+    return
+  }
+  if(request.mode==='navigate' || url.pathname.endsWith('/index.html')){
+    event.respondWith(openPlayer(request))
+    return
+  }
   if(url.href.startsWith(musicRoot)){
     event.respondWith(musicResponse(request))
     return
   }
   if(url.pathname.endsWith('/catalog-version.txt')) return
   const catalog=url.pathname.endsWith('/library.js') || url.pathname==='/api/library'
-  if(catalog || request.mode==='navigate' || url.pathname.endsWith('/index.html')){
-    const key=catalog ? url.origin+url.pathname : new URL('./',self.registration.scope).href
+  if(catalog){
+    const key=url.origin+url.pathname
     event.respondWith((async()=>{
       const cache=await caches.open(cacheName)
       try{

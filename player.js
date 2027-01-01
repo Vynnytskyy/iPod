@@ -192,6 +192,9 @@ class LocalAdapter {
     if(signal.aborted || this.urls.get(track.id)!==url) return
     await cache.put(url,new Response(blob,{headers:{'Content-Type':blob.type||'audio/mpeg','Content-Length':String(blob.size)}}))
     this.savedUrls.add(url)
+    if(track.cover?.startsWith('artwork/')){
+      try{await fetch(track.cover,{signal})}catch{ /* Audio is already saved. */ }
+    }
     // Retire earlier versions only after the replacement has been saved.
     for(const old of this.savedUrls){
       if(old!==url && new URL(old).pathname===new URL(url).pathname){
@@ -263,6 +266,15 @@ class LocalAdapter {
     input.accept='.mp3,.flac,.m4a,audio/mpeg,audio/flac,audio/mp4'
     input.onchange=async()=>{
       try {
+        if(!window.jsmediatags){
+          await new Promise((resolve,reject)=>{
+            const script=document.createElement('script')
+            script.src='./jsmediatags.min.js'
+            script.onload=resolve
+            script.onerror=()=>reject(Error('Tag reader unavailable'))
+            document.head.append(script)
+          })
+        }
         for(const file of input.files){
           const tags=await new Promise(resolve=>window.jsmediatags.read(file,{
             onSuccess:result=>resolve(result.tags),onError:()=>resolve({})
@@ -356,6 +368,10 @@ class LocalAdapter {
 const player=playerAdapter(new LocalAdapter())
 const $=selector=>document.querySelector(selector)
 const view=$('#view')
+view.addEventListener('error',event=>{
+  const img=event.target
+  if(img instanceof HTMLImageElement && img.getAttribute('src')!=='idle.png') img.src='idle.png'
+},true)
 const wheel=$('nav')
 const media=navigator.mediaSession
 let state, playlists, favorites, rows, gesture, timeout
@@ -455,6 +471,7 @@ function drawRows(container){
     const song=rows[i][3]
     if(song){
       const thumb=document.createElement('img')
+      thumb.loading='lazy'
       thumb.alt=''
       thumb.src=song.cover||'idle.png'
       const artist=document.createElement('small')
@@ -1337,6 +1354,9 @@ player.onStateChange(event=>{
     media.playbackState=event.playing?'playing':'paused'
   }
 })
+if(location.protocol!=='file:' && 'serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js').catch(error=>console.warn(error))
+}
 await player.init()
 finishSpotify()
 player.setVolume(volume)
@@ -1377,6 +1397,6 @@ if(location.protocol==='https:' && window.orbitTracks){
     setInterval(checkLibrary,60000)
   }
 }
-if(location.protocol!=='file:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js')
+
 
 })().catch(error=>{console.error(error);document.querySelector("#view").textContent="Library unavailable"})

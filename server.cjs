@@ -131,6 +131,27 @@ function library() {
   return tracks.sort((a,b)=>a.id.localeCompare(b.id))
 }
 
+// Keep artwork out of the blocking startup path on Pages.
+function pagesCatalog(tracks){
+  const directory=path.join(root,'artwork')
+  fs.mkdirSync(directory,{recursive:true})
+  const covers=new Map()
+  return tracks.map(track=>{
+    const cover=track.cover
+    if(!cover?.startsWith('data:')) return track
+    if(!covers.has(cover)){
+      const match=/^data:image[/](jpeg|png|webp);base64,(.+)$/i.exec(cover)
+      if(!match) return {...track,cover:'idle.png'}
+      const bytes=Buffer.from(match[2],'base64')
+      const hash=require('node:crypto').createHash('sha256').update(bytes).digest('hex')
+      const filename=hash+'.'+match[1].toLowerCase().replace('jpeg','jpg')
+      fs.writeFileSync(path.join(directory,filename),bytes)
+      covers.set(cover,'artwork/'+filename)
+    }
+    return {...track,cover:covers.get(cover)}
+  })
+}
+
 if(process.argv.includes('--build-catalog') || process.argv.includes('--open')){
   const catalogFile=path.join(root,'library.js')
   const source=process.argv.includes('--open') && !process.argv.includes('--build-catalog') && !fs.existsSync(catalogFile) ? 'window.orbitTracks=[];' : fs.readFileSync(catalogFile,'utf8').replace(/^\uFEFF/,'').trim()
@@ -155,14 +176,17 @@ if(process.argv.includes('--build-catalog') || process.argv.includes('--open')){
   })
   const arg=process.argv.find(value=>value.startsWith('--catalog-out='))
   const output=arg ? arg.slice('--catalog-out='.length) : path.join(root,'library.js')
-  fs.writeFileSync(output,'window.orbitTracks='+JSON.stringify(tracks)+';')
+  const catalog=process.argv.includes('--pages') ? pagesCatalog(tracks) : tracks
+  const script='window.orbitTracks='+JSON.stringify(catalog).replaceAll('<','\\u003c')+';'
+  fs.writeFileSync(output,script)
   if(process.argv.includes('--pages')){
     const revision = require('node:crypto').createHash('sha256').update(fs.readFileSync(output)).digest('hex')
     const html = path.join(root,'index.html')
     const markup = fs.readFileSync(html,'utf8')
       .replace(/<meta name="catalog-version" content="[^"]*">/g,'')
       .replace('<title>', '<meta name="catalog-version" content="'+revision+'"><title>')
-      .replace(/src="library[.]js(?:[?]v=[a-f0-9]+)?"/,'src="library.js?v='+revision+'"')
+      .replace(/<script id="library-loader">[\s\S]*?<\/script>/,()=>'<script id="library-loader">'+script+'</script>')
+    if(!markup.includes('<script id="library-loader">'+script+'</script>')) throw Error('Missing catalog in index.html')
     fs.writeFileSync(html,markup)
     fs.writeFileSync(path.join(root,'catalog-version.txt'),revision)
   }

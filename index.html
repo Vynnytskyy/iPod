@@ -13,7 +13,7 @@
 <main>
 <section>
 <header><span id="heading">iPod</span><span id="status"></span><i></i></header>
-<div id="view"></div>
+<div id="view">Loading music…</div>
 <output hidden></output>
 </section>
 <nav aria-label="Click Wheel">
@@ -24,12 +24,11 @@
 <button id="select" aria-label="Select"></button>
 </nav>
 </main>
-<script>
+<script id="library-loader">
 if(location.protocol==='file:' || !['localhost','127.0.0.1'].includes(location.hostname)){
   document.write('<script src="library.js"><\/script>')
 }
 </script>
-<script src="jsmediatags.min.js"></script>
 <script src="player.js"></script>
 </body></html>
 
