@@ -127,8 +127,9 @@ function library() {
   return tracks.sort((a,b)=>a.id.localeCompare(b.id))
 }
 
-if(process.argv.includes('--build-catalog')){
-  const source=fs.readFileSync(path.join(root,'library.js'),'utf8').replace(/^\uFEFF/,'').trim()
+if(process.argv.includes('--build-catalog') || process.argv.includes('--open')){
+  const catalogFile=path.join(root,'library.js')
+  const source=process.argv.includes('--open') && !process.argv.includes('--build-catalog') && !fs.existsSync(catalogFile) ? 'window.orbitTracks=[];' : fs.readFileSync(catalogFile,'utf8').replace(/^\uFEFF/,'').trim()
   const prefix='window.orbitTracks='
   if(!source.startsWith(prefix)) throw new Error('Invalid library.js')
   const old=JSON.parse(source.slice(prefix.length).replace(/;\s*$/,''))
@@ -141,10 +142,7 @@ if(process.argv.includes('--build-catalog')){
   const arg=process.argv.find(value=>value.startsWith('--catalog-out='))
   const output=arg ? arg.slice('--catalog-out='.length) : path.join(root,'library.js')
   fs.writeFileSync(output,'window.orbitTracks='+JSON.stringify(tracks)+';')
-  process.exit(0)
-}
-if(process.argv.includes('--open')){
-  fs.writeFileSync(path.join(root,'library.js'),'window.orbitTracks='+JSON.stringify(library())+';')
+  if(process.argv.includes('--build-catalog')) process.exit(0)
 }
 const server = http.createServer((req,res)=>{
   try {
