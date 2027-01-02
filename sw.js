@@ -1,4 +1,4 @@
-const cacheName = 'orbit-shell-v41'
+const cacheName = 'orbit-shell-v42'
 const files = ['jsmediatags.min.js','idle.png','./player.js','./','index.html','style.css','manifest.json','wheel-180.png','wheel-192.png?v=2','wheel-512.png?v=2','src/app.js','src/adapters/playerAdapter.js','src/adapters/localAdapter.js']
 
 const musicCache='ipod-music-v1'

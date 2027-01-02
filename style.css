@@ -177,3 +177,16 @@ nav{outline:1px solid #24293226;outline-offset:-1px}
   background:linear-gradient(#fff5,transparent),linear-gradient(to right,#0795ef var(--level),#e2e4e9 0);
   -webkit-box-reflect:below 1px linear-gradient(transparent 15%,#0004);
 }
+
+.about{
+  display:grid;
+  grid-template-columns:1fr auto;
+  grid-template-rows:repeat(6,1fr);
+  align-items:center;
+  height:100%;
+  margin:0;
+  padding:0 4%;
+  background:linear-gradient(white,#f4f6fa);
+}
+.about dd{margin:0;text-align:right;font-weight:400;font-variant-numeric:tabular-nums}
+.about div{grid-column:1/-1;border-top:1px solid #bcc4cf;align-self:stretch;display:grid;place-items:center;color:#475565;font-size:88%}

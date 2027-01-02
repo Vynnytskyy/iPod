@@ -452,6 +452,7 @@ function render(){
     return
   }
   if(page==='Offline') rows=offlineRows()
+  if(page==='About') return drawAbout()
   if(page==='Search') return searchView()
   if(splitPage()) updateArt()
   view.classList.toggle('split',splitPage())
@@ -1185,6 +1186,28 @@ function searchView(){
   }
   find()
 }
+function drawAbout(){
+  const songs=player.getTracks('all')
+  const details=document.createElement('dl')
+  details.className='about'
+  for(const [label,value] of [
+    ['Model','iPod classic'],
+    ['Songs',songs.length],
+    ['Artists',artists().length],
+    ['Albums',albums().length],
+    ['On Device',songs.filter(song=>player.isSaved(song)).length]
+  ]){
+    const name=document.createElement('dt')
+    const count=document.createElement('dd')
+    name.textContent=label
+    count.textContent=value
+    details.append(name,count)
+  }
+  const credit=document.createElement('div')
+  credit.textContent='Made by Vynnytskyy'
+  details.append(credit)
+  view.append(details)
+}
 function home(){
   stack.length=0
   page='home'
@@ -1194,6 +1217,7 @@ function home(){
     ['Now Playing',()=>openPage('now'),()=>toggleSource()],
     ...(player.importFiles?[['Add Files',()=>player.importFiles()]]:[]),
     ['Settings',()=>openPage('Settings',[
+      ['About',()=>openPage('About')],
       ['Source · '+player.name,()=>player.importFiles ? player.importFiles() : message(player.name)],
       ['Spotify',spotifyMenu],
       ['Player Color',()=>openPage('Player Color',['Silver','Pink','Black'].map(color=>[color,()=>{setColor(color);back()}]))],
